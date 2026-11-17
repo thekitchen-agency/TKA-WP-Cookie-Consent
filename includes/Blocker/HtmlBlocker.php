@@ -8,17 +8,26 @@ class HtmlBlocker
 {
     private $enabled = true;
     private $iframe_blocking = true;
+    private $cache_compatible = true;
+    private $gtm_advanced_mode = false;
     private $signatures = [];
     private $custom_signatures = [];
 
     /**
      * Constructor.
      */
-    public function __construct(bool $enabled = true, bool $iframe_blocking = true, array $custom_signatures = [])
-    {
+    public function __construct(
+        bool $enabled = true,
+        bool $iframe_blocking = true,
+        array $custom_signatures = [],
+        bool $cache_compatible = true,
+        bool $gtm_advanced_mode = false
+    ) {
         $this->enabled = $enabled;
         $this->iframe_blocking = $iframe_blocking;
         $this->custom_signatures = $custom_signatures;
+        $this->cache_compatible = $cache_compatible;
+        $this->gtm_advanced_mode = $gtm_advanced_mode;
         $this->signatures = ServiceRegistry::get_compiled_signatures($custom_signatures);
     }
 
@@ -145,9 +154,9 @@ class HtmlBlocker
             return $full_tag;
         }
 
-        // Extract src
+        // Extract src (negative lookbehind avoids matching data-src, etc.)
         $src = '';
-        if (preg_match('/src=["\']([^"\']+)["\']/i', $attributes, $src_match)) {
+        if (preg_match('/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/i', $attributes, $src_match)) {
             $src = $src_match[1];
         }
 
@@ -159,6 +168,11 @@ class HtmlBlocker
             return $full_tag;
         }
 
+        // In Advanced Consent Mode, allow GTM container to load so Consent Mode v2 signals work
+        if ($this->gtm_advanced_mode && $src && stripos($src, 'googletagmanager.com/gtm.js') !== false) {
+            return $full_tag;
+        }
+
         $check_string = $src ? $src : $content;
         $matched_category = $this->match_category($check_string);
 
@@ -166,14 +180,14 @@ class HtmlBlocker
             return $full_tag;
         }
 
-        // If user already granted consent, keep unblocked
-        if (function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
+        // Only skip server-side when page-cache compatibility mode is disabled
+        if (!$this->cache_compatible && function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
             return $full_tag;
         }
 
         // Rewrite external script
         if ($src) {
-            $attributes = preg_replace('/src=["\']([^"\']+)["\']/i', 'data-tka-src="$1"', $attributes);
+            $attributes = preg_replace('/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/i', 'data-tka-src="$1"', $attributes);
         }
 
         // Remove any existing type attribute
@@ -211,8 +225,8 @@ class HtmlBlocker
             return $full_tag;
         }
 
-        // Extract src
-        if (!preg_match('/src=["\']([^"\']+)["\']/i', $attributes, $src_match)) {
+        // Extract src (negative lookbehind avoids matching data-src, etc.)
+        if (!preg_match('/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/i', $attributes, $src_match)) {
             return $full_tag;
         }
 
@@ -226,8 +240,8 @@ class HtmlBlocker
             return $full_tag;
         }
 
-        // Check if consent has already been granted
-        if (function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
+        // Only skip server-side when page-cache compatibility mode is disabled
+        if (!$this->cache_compatible && function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
             return $full_tag;
         }
 
@@ -238,7 +252,7 @@ class HtmlBlocker
 
         // Rewrite src to data-tka-src
         $rewritten_attributes = preg_replace(
-            '/src=["\']([^"\']+)["\']/i',
+            '/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/i',
             'src="about:blank" data-tka-src="' . esc_url($src) . '"',
             $attributes
         );

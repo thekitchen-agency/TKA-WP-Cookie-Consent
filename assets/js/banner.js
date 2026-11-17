@@ -23,6 +23,44 @@
         document.cookie = `${name}=${value || ''}${expires}; path=/; SameSite=Lax${secure}`;
     }
 
+    // Helper to delete cookie across common path/domain combinations
+    function deleteCookie(name) {
+        const hostname = window.location.hostname;
+        const parts = hostname.split('.');
+        const domains = ['', hostname, '.' + hostname];
+        if (parts.length > 2) {
+            domains.push('.' + parts.slice(-2).join('.'));
+        }
+
+        domains.forEach(function(domain) {
+            const domainAttr = domain ? `; domain=${domain}` : '';
+            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domainAttr}`;
+        });
+    }
+
+    // Clear known third-party cookies for a revoked category
+    function clearCategoryCookies(category) {
+        const map = (window.tkaConsentSettings && window.tkaConsentSettings.cookiesByCategory) || {};
+        const prefixes = map[category] || [];
+        if (!prefixes.length) {
+            return;
+        }
+
+        const existingNames = document.cookie
+            .split(';')
+            .map(function(c) { return c.trim().split('=')[0]; })
+            .filter(Boolean);
+
+        existingNames.forEach(function(cookieName) {
+            const matches = prefixes.some(function(prefix) {
+                return cookieName === prefix || cookieName.indexOf(prefix) === 0;
+            });
+            if (matches) {
+                deleteCookie(cookieName);
+            }
+        });
+    }
+
     // Define Consent API client-side fallbacks if not already present
     if (typeof window.wp_has_consent === 'undefined') {
         window.wp_has_consent = function(category) {
@@ -37,11 +75,11 @@
         window.wp_set_consent = function(category, status) {
             const allowedStatus = (status === 'allow') ? 'allow' : 'deny';
             setCookie('wp_consent_' + category, allowedStatus, 365);
-            
+
             // Dispatch standard WP Consent API event
             const eventDetail = {};
             eventDetail[category] = allowedStatus;
-            
+
             const event = new CustomEvent('wp_listen_for_consent_change', {
                 detail: eventDetail
             });
@@ -188,19 +226,54 @@
      */
     document.addEventListener('DOMContentLoaded', function() {
         const banner = document.getElementById('tka-cookie-banner');
-        const categories = (window.tkaConsentSettings && window.tkaConsentSettings.categories) 
-            ? window.tkaConsentSettings.categories 
-            : ['statistics', 'marketing', 'preferences'];
+        const settings = window.tkaConsentSettings || {};
+        const categories = settings.categories || ['functional', 'statistics', 'marketing', 'preferences'];
+        const currentVersion = String(settings.consentVersion || '1');
 
-        // Check if user has already interacted with the banner
         const consentInteracted = getCookie('wp_consent_functional');
+        const savedVersion = getCookie('tka_consent_version');
+        const hasValidConsent = Boolean(consentInteracted && savedVersion === currentVersion);
 
-        if (!consentInteracted) {
-            if (banner) {
-                banner.classList.remove('tka-hidden');
+        let lastFocusedElement = null;
+
+        function getFocusableElements(container) {
+            if (!container) return [];
+            return Array.from(
+                container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+            ).filter(function(el) {
+                return el.offsetParent !== null && !el.classList.contains('tka-hidden');
+            });
+        }
+
+        function openBanner() {
+            if (!banner) return;
+            lastFocusedElement = document.activeElement;
+            banner.classList.remove('tka-hidden');
+            const focusables = getFocusableElements(banner);
+            if (focusables.length) {
+                focusables[0].focus();
+            } else {
+                banner.focus();
             }
+        }
+
+        function closeBanner() {
+            if (!banner) return;
+            banner.classList.add('tka-hidden');
+            if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+                lastFocusedElement.focus();
+                lastFocusedElement = null;
+            }
+        }
+
+        function persistConsentVersion() {
+            setCookie('tka_consent_version', currentVersion, 365);
+        }
+
+        if (!hasValidConsent) {
+            openBanner();
         } else {
-            // User already gave consent. Unlock allowed scripts and iframes.
+            // User already gave consent for current version. Unlock allowed scripts and iframes.
             categories.forEach(function(cat) {
                 if (window.wp_has_consent(cat)) {
                     unlockScripts(cat);
@@ -208,7 +281,7 @@
             });
 
             // Send initial Consent Mode update if enabled
-            if (window.tkaConsentSettings && window.tkaConsentSettings.enableConsentMode) {
+            if (settings.enableConsentMode) {
                 updateGoogleConsentMode({
                     functional: true,
                     preferences: window.wp_has_consent('preferences'),
@@ -224,10 +297,41 @@
         const btnCustomize = document.getElementById('tka-cb-btn-customize');
         const btnSave = document.getElementById('tka-cb-btn-save');
         const prefsPanel = document.getElementById('tka-cb-preferences');
-        
+
         const chkPref = document.getElementById('tka-consent-preferences');
         const chkStats = document.getElementById('tka-consent-statistics');
         const chkMktg = document.getElementById('tka-consent-marketing');
+
+        function setCustomizeState(expanded) {
+            if (!prefsPanel || !btnCustomize) return;
+
+            if (!btnCustomize.getAttribute('data-default-label')) {
+                btnCustomize.setAttribute(
+                    'data-default-label',
+                    (settings.labels && settings.labels.customize) || btnCustomize.textContent
+                );
+            }
+
+            if (expanded) {
+                prefsPanel.classList.remove('tka-hidden');
+                if (btnAccept) btnAccept.classList.add('tka-hidden');
+                if (btnReject) btnReject.classList.add('tka-hidden');
+                if (btnSave) btnSave.classList.remove('tka-hidden');
+                btnCustomize.textContent = (settings.labels && settings.labels.back) || 'Back';
+                btnCustomize.setAttribute('aria-expanded', 'true');
+
+                if (chkPref) chkPref.checked = window.wp_has_consent('preferences');
+                if (chkStats) chkStats.checked = window.wp_has_consent('statistics');
+                if (chkMktg) chkMktg.checked = window.wp_has_consent('marketing');
+            } else {
+                prefsPanel.classList.add('tka-hidden');
+                if (btnAccept) btnAccept.classList.remove('tka-hidden');
+                if (btnReject) btnReject.classList.remove('tka-hidden');
+                if (btnSave) btnSave.classList.add('tka-hidden');
+                btnCustomize.textContent = btnCustomize.getAttribute('data-default-label') || 'Cookie Preferences';
+                btnCustomize.setAttribute('aria-expanded', 'false');
+            }
+        }
 
         // Accept All
         if (btnAccept) {
@@ -236,7 +340,8 @@
                 window.wp_set_consent('preferences', 'allow');
                 window.wp_set_consent('statistics', 'allow');
                 window.wp_set_consent('marketing', 'allow');
-                
+                persistConsentVersion();
+
                 unlockScripts('preferences');
                 unlockScripts('statistics');
                 unlockScripts('marketing');
@@ -248,19 +353,26 @@
                     marketing: true
                 });
 
-                if (banner) {
-                    banner.classList.add('tka-hidden');
-                }
+                closeBanner();
             });
         }
 
         // Reject All
         if (btnReject) {
             btnReject.addEventListener('click', function() {
+                const wasRevoked = window.wp_has_consent('preferences')
+                    || window.wp_has_consent('statistics')
+                    || window.wp_has_consent('marketing');
+
                 window.wp_set_consent('functional', 'allow');
                 window.wp_set_consent('preferences', 'deny');
                 window.wp_set_consent('statistics', 'deny');
                 window.wp_set_consent('marketing', 'deny');
+                persistConsentVersion();
+
+                clearCategoryCookies('preferences');
+                clearCategoryCookies('statistics');
+                clearCategoryCookies('marketing');
 
                 updateGoogleConsentMode({
                     functional: true,
@@ -269,8 +381,10 @@
                     marketing: false
                 });
 
-                if (banner) {
-                    banner.classList.add('tka-hidden');
+                closeBanner();
+
+                if (wasRevoked) {
+                    window.location.reload();
                 }
             });
         }
@@ -278,42 +392,35 @@
         // Customize Preferences Toggle
         if (btnCustomize && prefsPanel) {
             btnCustomize.addEventListener('click', function() {
-                prefsPanel.classList.toggle('tka-hidden');
-                
-                if (prefsPanel.classList.contains('tka-hidden')) {
-                    if (btnAccept) btnAccept.classList.remove('tka-hidden');
-                    if (btnReject) btnReject.classList.remove('tka-hidden');
-                    if (btnSave) btnSave.classList.add('tka-hidden');
-                    btnCustomize.textContent = btnCustomize.getAttribute('data-default-label') || 'Cookie Preferences';
-                } else {
-                    if (btnAccept) btnAccept.classList.add('tka-hidden');
-                    if (btnReject) btnReject.classList.add('tka-hidden');
-                    if (btnSave) btnSave.classList.remove('tka-hidden');
-                    
-                    if (!btnCustomize.getAttribute('data-default-label')) {
-                        btnCustomize.setAttribute('data-default-label', btnCustomize.textContent);
-                    }
-                    btnCustomize.textContent = (window.tkaConsentSettings && window.tkaConsentSettings.labels && window.tkaConsentSettings.labels.back) || 'Back';
-
-                    if (chkPref) chkPref.checked = window.wp_has_consent('preferences');
-                    if (chkStats) chkStats.checked = window.wp_has_consent('statistics');
-                    if (chkMktg) chkMktg.checked = window.wp_has_consent('marketing');
-                }
+                const willExpand = prefsPanel.classList.contains('tka-hidden');
+                setCustomizeState(willExpand);
             });
         }
 
         // Save customized preferences
         if (btnSave) {
             btnSave.addEventListener('click', function() {
-                window.wp_set_consent('functional', 'allow');
-                
+                const prevPref = window.wp_has_consent('preferences');
+                const prevStats = window.wp_has_consent('statistics');
+                const prevMktg = window.wp_has_consent('marketing');
+
                 const prefStatus = (chkPref && chkPref.checked) ? 'allow' : 'deny';
                 const statsStatus = (chkStats && chkStats.checked) ? 'allow' : 'deny';
                 const mktgStatus = (chkMktg && chkMktg.checked) ? 'allow' : 'deny';
 
+                window.wp_set_consent('functional', 'allow');
                 window.wp_set_consent('preferences', prefStatus);
                 window.wp_set_consent('statistics', statsStatus);
                 window.wp_set_consent('marketing', mktgStatus);
+                persistConsentVersion();
+
+                const revokedPref = prevPref && prefStatus === 'deny';
+                const revokedStats = prevStats && statsStatus === 'deny';
+                const revokedMktg = prevMktg && mktgStatus === 'deny';
+
+                if (revokedPref) clearCategoryCookies('preferences');
+                if (revokedStats) clearCategoryCookies('statistics');
+                if (revokedMktg) clearCategoryCookies('marketing');
 
                 if (prefStatus === 'allow') unlockScripts('preferences');
                 if (statsStatus === 'allow') unlockScripts('statistics');
@@ -326,34 +433,57 @@
                     marketing: mktgStatus === 'allow'
                 });
 
-                if (banner) {
-                    banner.classList.add('tka-hidden');
+                closeBanner();
+
+                if (revokedPref || revokedStats || revokedMktg) {
+                    window.location.reload();
                 }
             });
         }
 
         function showSettingsPanel() {
             if (!banner || !prefsPanel) return;
-
-            banner.classList.remove('tka-hidden');
-            prefsPanel.classList.remove('tka-hidden');
-            if (btnAccept) btnAccept.classList.add('tka-hidden');
-            if (btnReject) btnReject.classList.add('tka-hidden');
-            if (btnSave) btnSave.classList.remove('tka-hidden');
-            
-            if (btnCustomize && !btnCustomize.getAttribute('data-default-label')) {
-                btnCustomize.setAttribute('data-default-label', btnCustomize.textContent);
-            }
-            if (btnCustomize) {
-                btnCustomize.textContent = (window.tkaConsentSettings && window.tkaConsentSettings.labels && window.tkaConsentSettings.labels.back) || 'Back';
-            }
-
-            if (chkPref) chkPref.checked = window.wp_has_consent('preferences');
-            if (chkStats) chkStats.checked = window.wp_has_consent('statistics');
-            if (chkMktg) chkMktg.checked = window.wp_has_consent('marketing');
+            setCustomizeState(true);
+            openBanner();
         }
 
         window.tkaShowConsentSettings = showSettingsPanel;
+
+        // Keyboard accessibility: focus trap & Escape key
+        document.addEventListener('keydown', function(e) {
+            if (!banner || banner.classList.contains('tka-hidden')) {
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                if (prefsPanel && !prefsPanel.classList.contains('tka-hidden')) {
+                    if (getCookie('wp_consent_functional') && getCookie('tka_consent_version') === currentVersion) {
+                        closeBanner();
+                    } else {
+                        setCustomizeState(false);
+                    }
+                } else if (getCookie('wp_consent_functional') && getCookie('tka_consent_version') === currentVersion) {
+                    closeBanner();
+                }
+                return;
+            }
+
+            if (e.key === 'Tab') {
+                const focusables = getFocusableElements(banner);
+                if (!focusables.length) return;
+
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        });
 
         // Global click handler for settings triggers & iframe placeholder unlocks
         document.addEventListener('click', function(e) {
@@ -370,7 +500,9 @@
             if (unlockBtn) {
                 e.preventDefault();
                 const category = unlockBtn.getAttribute('data-category') || 'marketing';
+                window.wp_set_consent('functional', 'allow');
                 window.wp_set_consent(category, 'allow');
+                persistConsentVersion();
                 unlockScripts(category);
 
                 updateGoogleConsentMode({

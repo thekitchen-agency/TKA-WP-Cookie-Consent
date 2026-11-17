@@ -36,6 +36,7 @@ class Plugin
         if (is_admin()) {
             $this->admin_settings->register();
             add_action('wp_ajax_tka_scan_scripts', [$this, 'ajax_scan_scripts']);
+            add_action('wp_ajax_tka_create_policy_page', [$this, 'ajax_create_policy_page']);
         }
 
         // If license is not active, do not load other features
@@ -43,9 +44,14 @@ class Plugin
             return;
         }
 
+        // Register Cookie Policy shortcodes
+        \Tka\CookieConsent\Policy\PolicyGenerator::init();
+
         // Initialize Zero-Code HTML Output Buffer Blocker
         $enable_html_blocker = $this->admin_settings->get_option('enable_html_blocker', '1') === '1';
         $enable_iframe_blocker = $this->admin_settings->get_option('enable_iframe_blocker', '1') === '1';
+        $cache_compatible = $this->admin_settings->get_option('cache_compatible', '1') === '1';
+        $gtm_advanced_mode = $this->admin_settings->get_option('gtm_advanced_mode', '0') === '1';
 
         $custom_signatures = [
             'statistics'  => array_filter(array_map('trim', explode(',', $this->admin_settings->get_option('blocked_statistics', '')))),
@@ -56,7 +62,9 @@ class Plugin
         $this->html_blocker = new \Tka\CookieConsent\Blocker\HtmlBlocker(
             $enable_html_blocker,
             $enable_iframe_blocker,
-            $custom_signatures
+            $custom_signatures,
+            $cache_compatible,
+            $gtm_advanced_mode
         );
         $this->html_blocker->init();
 
@@ -103,13 +111,16 @@ class Plugin
         );
 
         // Localize options for Javascript
-        $settings = get_option('tka_cookie_consent_options', []);
+        $btn_customize = __($this->admin_settings->get_option('btn_customize', 'Cookie Preferences'), 'tka-cookie-consent');
         wp_localize_script('tka-cookie-consent-banner', 'tkaConsentSettings', [
             'ajaxUrl'           => admin_url('admin-ajax.php'),
             'categories'        => ['functional', 'statistics', 'marketing', 'preferences'],
             'enableConsentMode' => ($this->admin_settings->get_option('enable_consent_mode', '1') === '1'),
+            'consentVersion'    => (string) $this->admin_settings->get_option('consent_version', '1'),
+            'cookiesByCategory' => \Tka\CookieConsent\Services\ServiceRegistry::get_cookies_by_category(),
             'labels'            => [
-                'back' => __('Back', 'tka-cookie-consent'),
+                'back'      => __('Back', 'tka-cookie-consent'),
+                'customize' => $btn_customize,
             ]
         ]);
     }
@@ -125,6 +136,12 @@ class Plugin
 
         // Avoid double rewriting if HtmlBlocker already rewrote it
         if (strpos($tag, 'data-tka-script') !== false || strpos($tag, 'data-consent-category') !== false || strpos($tag, 'data-tka-category') !== false) {
+            return $tag;
+        }
+
+        // In Advanced Consent Mode, allow GTM container to load
+        $gtm_advanced_mode = $this->admin_settings->get_option('gtm_advanced_mode', '0') === '1';
+        if ($gtm_advanced_mode && $src && stripos($src, 'googletagmanager.com/gtm.js') !== false) {
             return $tag;
         }
 
@@ -150,13 +167,13 @@ class Plugin
         }
 
         if ($matched_category !== null) {
-            // Check if consent has already been granted (server-side check)
-            if (function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
+            $cache_compatible = $this->admin_settings->get_option('cache_compatible', '1') === '1';
+            if (!$cache_compatible && function_exists('wp_has_consent') && wp_has_consent($matched_category)) {
                 return $tag;
             }
 
-            // Replace src with data-tka-src and data-src
-            if (preg_match('/src=["\']([^"\']+)["\']/', $tag, $matches)) {
+            // Replace src with data-tka-src and data-src (avoid matching data-src)
+            if (preg_match('/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/', $tag, $matches)) {
                 $tag = str_replace($matches[0], 'data-tka-src="' . esc_url($matches[1]) . '" data-src="' . esc_url($matches[1]) . '"', $tag);
             }
 
@@ -187,13 +204,13 @@ class Plugin
         $policy_url = get_privacy_policy_url();
         
         ?>
-        <div id="tka-cookie-banner" class="tka-cookie-banner tka-hidden" role="dialog" aria-modal="true" aria-labelledby="tka-cb-title">
+        <div id="tka-cookie-banner" class="tka-cookie-banner tka-hidden" role="dialog" aria-modal="true" aria-labelledby="tka-cb-title" tabindex="-1">
             <div class="tka-cb-container">
                 <div class="tka-cb-content">
                     <h3 id="tka-cb-title"><?php echo esc_html($title); ?></h3>
                     <p class="tka-cb-text">
                         <?php echo wp_kses_post($text); ?>
-                        <?php if ($policy_url && stripos($text, 'policy') === false && stripos($text, 'datenschutz') === false) : ?>
+                        <?php if ($policy_url && stripos($text, '<a ') === false && stripos($text, 'href=') === false) : ?>
                             <a href="<?php echo esc_url($policy_url); ?>" class="tka-cb-policy-link" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Read our Privacy Policy', 'tka-cookie-consent'); ?></a>
                         <?php endif; ?>
                     </p>
@@ -236,7 +253,7 @@ class Plugin
                     <?php if (!empty($btn_reject)) : ?>
                         <button type="button" id="tka-cb-btn-reject" class="tka-cb-btn tka-cb-btn-secondary"><?php echo esc_html($btn_reject); ?></button>
                     <?php endif; ?>
-                    <button type="button" id="tka-cb-btn-customize" class="tka-cb-btn tka-cb-btn-link"><?php echo esc_html($btn_customize); ?></button>
+                    <button type="button" id="tka-cb-btn-customize" class="tka-cb-btn tka-cb-btn-link" aria-expanded="false" aria-controls="tka-cb-preferences"><?php echo esc_html($btn_customize); ?></button>
                     <button type="button" id="tka-cb-btn-save" class="tka-cb-btn tka-cb-btn-primary tka-hidden"><?php esc_html_e('Save Preferences', 'tka-cookie-consent'); ?></button>
                 </div>
             </div>
@@ -255,134 +272,250 @@ class Plugin
 
         check_ajax_referer('tka_scan_scripts_nonce', 'nonce');
 
-        // Fetch homepage HTML (disable SSL verification to support self-signed certs in local environments)
-        $response = wp_remote_get(home_url('/'), [
-            'sslverify' => false,
-        ]);
-        if (is_wp_error($response)) {
-            wp_send_json_error(['message' => $response->get_error_message()], 500);
+        $is_local = \Tka\CookieConsent\Licensing\Licensing::isLocalEnvironment()
+            || (function_exists('wp_get_environment_type') && wp_get_environment_type() === 'local');
+
+        $home_url  = home_url('/');
+        $home_host = parse_url($home_url, PHP_URL_HOST);
+
+        $urls_to_scan = [$home_url];
+        $extra_urls_raw = isset($_POST['urls']) ? sanitize_textarea_field(wp_unslash($_POST['urls'])) : '';
+        if (!empty($extra_urls_raw)) {
+            $lines = preg_split('/\r\n|\r|\n/', $extra_urls_raw);
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if (empty($line)) {
+                    continue;
+                }
+                if (strpos($line, 'http://') !== 0 && strpos($line, 'https://') !== 0) {
+                    $line = home_url('/' . ltrim($line, '/'));
+                }
+                if (parse_url($line, PHP_URL_HOST) === $home_host) {
+                    $urls_to_scan[] = esc_url_raw($line);
+                }
+            }
         }
+        $urls_to_scan = array_values(array_unique(array_slice($urls_to_scan, 0, 10)));
 
-        $html = wp_remote_retrieve_body($response);
-        if (empty($html)) {
-            wp_send_json_error(['message' => __('Empty response from site homepage.', 'tka-cookie-consent')], 500);
-        }
-
-        $scripts = [];
-
-        // Safely parse HTML with DOMDocument
-        $dom = new \DOMDocument();
-        libxml_use_internal_errors(true);
-        $dom->loadHTML($html);
-        libxml_clear_errors();
-
-        $script_elements = $dom->getElementsByTagName('script');
-
-        $blocked_stats_input = $this->admin_settings->get_option('blocked_statistics', '');
-        $blocked_mktg_input = $this->admin_settings->get_option('blocked_marketing', '');
-        $blocked_pref_input = $this->admin_settings->get_option('blocked_preferences', '');
-
-        $blocked_stats = array_filter(array_map('trim', explode(',', $blocked_stats_input)));
-        $blocked_mktg = array_filter(array_map('trim', explode(',', $blocked_mktg_input)));
-        $blocked_pref = array_filter(array_map('trim', explode(',', $blocked_pref_input)));
-
-        $signatures = [
-            'statistics'  => ['google-analytics.com', 'gstatic.com', 'googletagmanager.com', 'gtag', 'analytics.js'],
-            'marketing'   => ['connect.facebook.net', 'fbevents.js', 'doubleclick.net', 'ads-twitter.com', 'adnxs.com', 'linkedin.com/px'],
-            'preferences' => [],
+        $custom_signatures = [
+            'statistics'  => array_filter(array_map('trim', explode(',', $this->admin_settings->get_option('blocked_statistics', '')))),
+            'marketing'   => array_filter(array_map('trim', explode(',', $this->admin_settings->get_option('blocked_marketing', '')))),
+            'preferences' => array_filter(array_map('trim', explode(',', $this->admin_settings->get_option('blocked_preferences', '')))),
         ];
 
-        foreach ($script_elements as $element) {
-            $src = $element->getAttribute('src');
-            $inline = $element->nodeValue;
+        $current_sigs = array_merge(
+            $custom_signatures['statistics'],
+            $custom_signatures['marketing'],
+            $custom_signatures['preferences']
+        );
+        $compiled_sigs = \Tka\CookieConsent\Services\ServiceRegistry::get_compiled_signatures($custom_signatures);
 
-            if (empty($src) && empty(trim($inline))) {
+        $scripts = [];
+        $seen_keys = [];
+        $detected_service_keys = [];
+        $gtm_ids = [];
+        $scan_errors = [];
+
+        foreach ($urls_to_scan as $scan_url) {
+            $response = wp_remote_get($scan_url, [
+                'sslverify' => !$is_local,
+                'timeout'   => 15,
+            ]);
+
+            if (is_wp_error($response)) {
+                $scan_errors[] = $scan_url . ': ' . $response->get_error_message();
                 continue;
             }
 
-            if ($src && (strpos($src, 'tka-cookie-consent') !== false || strpos($src, 'wp-includes/js/admin-bar') !== false)) {
+            $html = wp_remote_retrieve_body($response);
+            if (empty($html)) {
                 continue;
             }
 
-            $content = $src ? $src : $inline;
-            $type = $src ? 'external' : 'inline';
-            $display_name = $src ? basename(parse_url($src, PHP_URL_PATH)) : __('Inline Script', 'tka-cookie-consent');
+            $dom = new \DOMDocument();
+            libxml_use_internal_errors(true);
+            $dom->loadHTML($html);
+            libxml_clear_errors();
 
-            $suggested_category = 'uncategorized';
-            foreach ($signatures as $category => $sigs) {
-                foreach ($sigs as $sig) {
-                    if (strpos($content, $sig) !== false) {
-                        $suggested_category = $category;
-                        break 2;
+            // 1. Scan <script> tags
+            foreach ($dom->getElementsByTagName('script') as $element) {
+                $src = $element->getAttribute('src');
+                $inline = $element->nodeValue;
+
+                if (empty($src) && empty(trim($inline))) {
+                    continue;
+                }
+
+                if ($src && (strpos($src, 'tka-cookie-consent') !== false || strpos($src, 'wp-includes/js/admin-bar') !== false)) {
+                    continue;
+                }
+
+                $content = $src ? $src : $inline;
+                if (preg_match_all('/\b(GTM-[A-Z0-9]{4,})\b/i', $content, $gtm_matches)) {
+                    foreach ($gtm_matches[1] as $found_gtm_id) {
+                        $gtm_ids[] = strtoupper($found_gtm_id);
                     }
                 }
-            }
+                $dedup_key = 'script:' . ($src ? $src : md5($inline));
+                if (isset($seen_keys[$dedup_key])) {
+                    continue;
+                }
+                $seen_keys[$dedup_key] = true;
 
-            $is_blocked = false;
-            $current_sigs = array_merge($blocked_stats, $blocked_mktg, $blocked_pref);
-            foreach ($current_sigs as $sig) {
-                if (strpos($content, $sig) !== false) {
+                $type = $src ? 'external' : 'inline';
+                $service = \Tka\CookieConsent\Services\ServiceRegistry::match_service($content);
+                if ($service) {
+                    $detected_service_keys[] = $service['key'];
+                }
+
+                $display_name = $service
+                    ? $service['name']
+                    : ($src ? basename((string) parse_url($src, PHP_URL_PATH)) : __('Inline Script', 'tka-cookie-consent'));
+
+                $suggested_category = $service ? $service['category'] : 'uncategorized';
+                $is_blocked = false;
+
+                if ($suggested_category === 'uncategorized') {
+                    foreach ($compiled_sigs as $category => $sigs) {
+                        foreach ($sigs as $sig) {
+                            if (!empty($sig) && stripos($content, $sig) !== false) {
+                                $suggested_category = $category;
+                                break 2;
+                            }
+                        }
+                    }
+                }
+
+                foreach ($current_sigs as $sig) {
+                    if (!empty($sig) && stripos($content, $sig) !== false) {
+                        $is_blocked = true;
+                        break;
+                    }
+                }
+                if ($service && $this->admin_settings->get_option('enable_html_blocker', '1') === '1') {
                     $is_blocked = true;
-                    break;
                 }
+
+                $preview = '';
+                if (!$src) {
+                    $lines = array_filter(array_map('trim', explode("\n", $inline)));
+                    $preview = implode("\n", array_slice($lines, 0, 3));
+                    if (count($lines) > 3) {
+                        $preview .= "\n...";
+                    }
+                }
+
+                $scripts[] = [
+                    'type'               => $type,
+                    'src'                => $src,
+                    'name'               => $display_name,
+                    'preview'            => $preview,
+                    'suggested_category' => $suggested_category,
+                    'is_blocked'         => $is_blocked,
+                    'full_content'       => $content,
+                ];
             }
 
-            $preview = '';
-            if (!$src) {
-                $lines = array_filter(array_map('trim', explode("\n", $inline)));
-                $preview = implode("\n", array_slice($lines, 0, 3));
-                if (count($lines) > 3) {
-                    $preview .= "\n...";
+            // 2. Scan <iframe> embeds
+            foreach ($dom->getElementsByTagName('iframe') as $element) {
+                $src = $element->getAttribute('src');
+                if (empty($src) || $src === 'about:blank') {
+                    continue;
                 }
-            }
 
-            $scripts[] = [
-                'type'               => $type,
-                'src'                => $src,
-                'name'               => $display_name,
-                'preview'            => $preview,
-                'suggested_category' => $suggested_category,
-                'is_blocked'         => $is_blocked,
-                'full_content'       => $content,
-            ];
+                $dedup_key = 'iframe:' . $src;
+                if (isset($seen_keys[$dedup_key])) {
+                    continue;
+                }
+                $seen_keys[$dedup_key] = true;
+
+                $service = \Tka\CookieConsent\Services\ServiceRegistry::match_service($src);
+                if ($service) {
+                    $detected_service_keys[] = $service['key'];
+                }
+
+                $service_name = $service ? $service['name'] : __('External Embed', 'tka-cookie-consent');
+                $suggested_category = $service ? $service['category'] : 'marketing';
+
+                $is_blocked = false;
+                foreach ($current_sigs as $sig) {
+                    if (!empty($sig) && stripos($src, $sig) !== false) {
+                        $is_blocked = true;
+                        break;
+                    }
+                }
+                if ($this->admin_settings->get_option('enable_iframe_blocker', '1') === '1' && $service) {
+                    $is_blocked = true;
+                }
+
+                $scripts[] = [
+                    'type'               => 'iframe',
+                    'src'                => $src,
+                    'name'               => $service_name,
+                    'preview'            => '',
+                    'suggested_category' => $suggested_category,
+                    'is_blocked'         => $is_blocked,
+                    'full_content'       => $src,
+                ];
+            }
         }
 
-        // Also scan iframes for third-party embeds (YouTube, Vimeo, Google Maps, etc.)
-        $iframe_elements = $dom->getElementsByTagName('iframe');
-        foreach ($iframe_elements as $element) {
-            $src = $element->getAttribute('src');
-            if (empty($src) || $src === 'about:blank') {
-                continue;
-            }
-
-            $service = \Tka\CookieConsent\Services\ServiceRegistry::match_service($src);
-            $service_name = $service ? $service['name'] : __('External Embed', 'tka-cookie-consent');
-            $suggested_category = $service ? $service['category'] : 'marketing';
-
-            $is_blocked = false;
-            $current_sigs = array_merge($blocked_stats, $blocked_mktg, $blocked_pref);
-            foreach ($current_sigs as $sig) {
-                if (stripos($src, $sig) !== false) {
-                    $is_blocked = true;
-                    break;
-                }
-            }
-            if ($this->admin_settings->get_option('enable_iframe_blocker', '1') === '1' && $service) {
-                $is_blocked = true;
-            }
-
-            $scripts[] = [
-                'type'               => 'iframe',
-                'src'                => $src,
-                'name'               => $service_name,
-                'preview'            => '',
-                'suggested_category' => $suggested_category,
-                'is_blocked'         => $is_blocked,
-                'full_content'       => $src,
-            ];
+        if (empty($scripts) && !empty($scan_errors)) {
+            wp_send_json_error(['message' => implode('; ', $scan_errors)], 500);
         }
 
-        wp_send_json_success(['scripts' => $scripts]);
+        // Inspect any discovered Google Tag Manager containers for embedded services
+        $gtm_ids = array_values(array_unique($gtm_ids));
+        $all_services = \Tka\CookieConsent\Services\ServiceRegistry::get_services();
+        $gtm_blocked = $this->admin_settings->get_option('enable_html_blocker', '1') === '1'
+            && $this->admin_settings->get_option('gtm_advanced_mode', '0') !== '1';
+
+        foreach ($gtm_ids as $gtm_id) {
+            $gtm_services = \Tka\CookieConsent\Services\ServiceRegistry::inspect_gtm_container($gtm_id);
+            foreach ($gtm_services as $service_key) {
+                $detected_service_keys[] = $service_key;
+                if (!isset($all_services[$service_key])) {
+                    continue;
+                }
+                $svc = $all_services[$service_key];
+                $scripts[] = [
+                    'type'               => 'gtm',
+                    'src'                => 'https://www.googletagmanager.com/gtm.js?id=' . $gtm_id,
+                    'name'               => sprintf('%s (via %s)', $svc['name'], $gtm_id),
+                    'preview'            => '',
+                    'suggested_category' => $svc['category'],
+                    'is_blocked'         => $gtm_blocked,
+                    'full_content'       => $gtm_id,
+                ];
+            }
+        }
+
+        $detected_service_keys = array_values(array_unique($detected_service_keys));
+        \Tka\CookieConsent\Policy\PolicyGenerator::save_detected_services($detected_service_keys);
+
+        wp_send_json_success([
+            'scripts'                 => $scripts,
+            'detected_services_count' => count($detected_service_keys),
+        ]);
+    }
+
+    /**
+     * AJAX handler to create a draft Cookie Policy page with [tka_cookie_policy].
+     */
+    public function ajax_create_policy_page()
+    {
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => __('Unauthorized', 'tka-cookie-consent')], 403);
+        }
+
+        check_ajax_referer('tka_create_policy_page_nonce', 'nonce');
+
+        $result = \Tka\CookieConsent\Policy\PolicyGenerator::create_policy_page();
+        if (is_wp_error($result)) {
+            wp_send_json_error(['message' => $result->get_error_message()], 500);
+        }
+
+        wp_send_json_success($result);
     }
 
     /**
@@ -435,6 +568,7 @@ class Plugin
         }
 
         $categories = ['statistics', 'marketing', 'preferences'];
+        $cache_compatible = $this->admin_settings->get_option('cache_compatible', '1') === '1';
 
         foreach ($categories as $cat) {
             $script_block = $this->admin_settings->get_option('scripts_' . $cat, '');
@@ -442,11 +576,11 @@ class Plugin
                 continue;
             }
 
-            // Check if consent has already been granted (server-side check)
-            if (function_exists('wp_has_consent') && wp_has_consent($cat)) {
+            // Only skip blocking server-side if page-cache compatibility mode is disabled
+            if (!$cache_compatible && function_exists('wp_has_consent') && wp_has_consent($cat)) {
                 echo $script_block . "\n";
             } else {
-                // Not consented yet: rewrite script tags to type="text/plain" and data-src
+                // Rewrite script tags to type="text/plain" and data-src
                 echo $this->block_html_scripts($script_block, $cat) . "\n";
             }
         }
@@ -465,8 +599,8 @@ class Plugin
         return preg_replace_callback('/<script\b([^>]*)>/i', function($matches) use ($category) {
             $attrs = $matches[1];
 
-            // If it has src="..." or src='...', replace with data-src
-            if (preg_match('/src=["\']([^"\']+)["\']/', $attrs, $src_match)) {
+            // If it has src="..." or src='...', replace with data-src (avoid matching data-src)
+            if (preg_match('/(?<![a-zA-Z0-9_-])src=["\']([^"\']+)["\']/', $attrs, $src_match)) {
                 $attrs = str_replace($src_match[0], 'data-tka-src="' . esc_url($src_match[1]) . '" data-src="' . esc_url($src_match[1]) . '"', $attrs);
             }
 

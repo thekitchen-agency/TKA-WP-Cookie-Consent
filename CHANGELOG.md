@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-11-17
+
+### Added
+- **Auto Cookie Policy Generator (`PolicyGenerator.php`)**:
+  - Added `[tka_cookie_policy]` (and `[tka_cookie_table]`) shortcodes to render a grouped, accessible Cookie Declaration table covering essential WordPress/WooCommerce cookies, detected services, and custom scripts, complete with a **Manage Cookie Preferences** button.
+  - Added one-click **Create Draft Cookie Policy Page** action in wp-admin and direct link to edit an existing policy page.
+  - Enriched `ServiceRegistry` with `provider`, `privacy_url`, `retention`, `gtm_tags`, and `get_essential_services()`.
+- **Google Tag Manager Container Inspection**: Script Scanner now detects `GTM-*` container IDs, fetches the published `gtm.js` bundle, and identifies embedded services and built-in GTM tag templates (`__googtag`, `__gaawc`, `__awct`, `__hjtc`, `__bzi`, `__pinit`).
+- **Multi-URL Script Scanner**: Added optional additional URLs input to scan multiple site pages alongside the homepage.
+- **Page Cache Compatibility Mode**: Added `cache_compatible` setting (enabled by default) so HTML is always blocked server-side and unlocked client-side, preventing full-page caches from serving unblocked scripts.
+- **GTM Advanced Consent Mode Toggle**: Added `gtm_advanced_mode` setting to optionally allow `googletagmanager.com/gtm.js` to load before consent using Consent Mode v2 signals.
+- **Consent Versioning & Revocation Cleanup**:
+  - Added `consent_version` setting and `tka_consent_version` cookie to re-prompt visitors when incremented.
+  - Automatically clears known third-party cookies and reloads the page when a previously allowed category is revoked.
+- **Tabbed Admin UI & Support Tab**: Reorganized Settings into clean tabs (**Banner & General**, **Blocking & Consent Mode**, **Custom Scripts**, **Scanner & Cookie Policy**, **Support**, **License**), made the built-in service catalog collapsible, and added frontend documentation in the **Support** tab.
+- **Dedicated Button & Link CSS Variables**: Added `--tka-cb-btn-primary-*`, `--tka-cb-btn-secondary-*`, `--tka-cb-btn-link-*`, and `--tka-cb-link-*` custom properties in `banner.css`.
+
+### Fixed
+- Fixed `src=` attribute regex in `HtmlBlocker` and `Plugin` using a negative lookbehind so existing `data-src` attributes are not corrupted.
+- Unified `ajax_scan_scripts()` to use `ServiceRegistry::match_service()` and `ServiceRegistry::get_compiled_signatures()` instead of a hardcoded subset.
+- Escaped all dynamic values in `admin.js` scanner results to prevent XSS in wp-admin.
+- Restricted `sslverify => false` in `ajax_scan_scripts()` to local environments only.
+- Removed `gstatic.com` from default `blocked_statistics` and removed redundant built-in defaults from custom blocking fields.
+- Improved dialog accessibility: added focus management, Tab focus trapping, `Escape` key handling, `aria-expanded` updates, and `:focus-visible` outlines.
+- Made privacy policy link detection in the banner language-agnostic (`<a ` / `href=` check).
+
+---
+
 ## [1.1.0] - 2026-10-10
 
 ### Added

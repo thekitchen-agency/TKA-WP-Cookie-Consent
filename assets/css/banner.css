@@ -25,6 +25,26 @@
   --tka-cb-label-color: #333;
   --tka-cb-desc-color: #77778c;
 
+  /* Primary Button */
+  --tka-cb-btn-primary-bg: var(--tka-cb-primary-color);
+  --tka-cb-btn-primary-bg-hover: var(--tka-cb-primary-color-hover);
+  --tka-cb-btn-primary-color: #ffffff;
+  --tka-cb-btn-primary-color-hover: #ffffff;
+  --tka-cb-btn-primary-border: none;
+
+  /* Secondary Button */
+  --tka-cb-btn-secondary-bg: var(--tka-cb-secondary-color-light);
+  --tka-cb-btn-secondary-bg-hover: var(--tka-cb-secondary-color-light-hover);
+  --tka-cb-btn-secondary-color: var(--tka-cb-secondary-color);
+  --tka-cb-btn-secondary-color-hover: var(--tka-cb-secondary-color);
+  --tka-cb-btn-secondary-border: none;
+
+  /* Text Links */
+  --tka-cb-btn-link-color: var(--tka-cb-secondary-color);
+  --tka-cb-btn-link-color-hover: var(--tka-cb-primary-color);
+  --tka-cb-link-color: var(--tka-cb-primary-color);
+  --tka-cb-link-color-hover: var(--tka-cb-primary-color-hover);
+
   /* Typography */
   --tka-cb-font-family: inherit;
   --tka-cb-title-font-size: 20px;
@@ -110,12 +130,13 @@
 .tka-cb-policy-link {
   display: inline-block;
   margin-top: var(--tka-cb-link-margin-top);
-  color: var(--tka-cb-primary-color);
+  color: var(--tka-cb-link-color);
   text-decoration: underline;
   font-weight: var(--tka-cb-link-font-weight);
 }
 
 .tka-cb-policy-link:hover {
+  color: var(--tka-cb-link-color-hover);
   text-decoration: none;
 }
 
@@ -181,38 +202,54 @@
   cursor: pointer;
   border: none;
   transition: all 0.2s ease;
+}
+
+.tka-cb-btn:focus-visible,
+.tka-cb-policy-link:focus-visible,
+.tka-iframe-unlock-btn:focus-visible,
+.tka-iframe-settings-link:focus-visible,
+.tka-cp-manage-btn:focus-visible {
+  outline: 2px solid var(--tka-cb-secondary-color, #464384);
+  outline-offset: 2px;
+}
+
+.tka-cookie-banner:focus {
   outline: none;
 }
 
 .tka-cb-btn-primary {
-  background: var(--tka-cb-primary-color);
-  color: #fff;
+  background: var(--tka-cb-btn-primary-bg);
+  color: var(--tka-cb-btn-primary-color);
+  border: var(--tka-cb-btn-primary-border);
 }
 
 .tka-cb-btn-primary:hover {
-  background: var(--tka-cb-primary-color-hover);
+  background: var(--tka-cb-btn-primary-bg-hover);
+  color: var(--tka-cb-btn-primary-color-hover);
   transform: translateY(-1px);
 }
 
 .tka-cb-btn-secondary {
-  background: var(--tka-cb-secondary-color-light);
-  color: var(--tka-cb-secondary-color);
+  background: var(--tka-cb-btn-secondary-bg);
+  color: var(--tka-cb-btn-secondary-color);
+  border: var(--tka-cb-btn-secondary-border);
 }
 
 .tka-cb-btn-secondary:hover {
-  background: var(--tka-cb-secondary-color-light-hover);
+  background: var(--tka-cb-btn-secondary-bg-hover);
+  color: var(--tka-cb-btn-secondary-color-hover);
   transform: translateY(-1px);
 }
 
 .tka-cb-btn-link {
   background: transparent;
-  color: var(--tka-cb-secondary-color);
+  color: var(--tka-cb-btn-link-color);
   padding: 10px 12px;
   text-decoration: underline;
 }
 
 .tka-cb-btn-link:hover {
-  color: var(--tka-cb-primary-color);
+  color: var(--tka-cb-btn-link-color-hover);
 }
 
 /* Helper hidden class */
@@ -369,5 +406,100 @@
 
 .tka-iframe-settings-link:hover {
   color: #fff;
+}
+
+/* --- Auto Cookie Policy Declaration ([tka_cookie_policy]) --- */
+.tka-cookie-policy {
+  margin: 24px 0;
+  font-family: inherit;
+}
+
+.tka-cp-actions {
+  margin-bottom: 24px;
+}
+
+.tka-cp-manage-btn {
+  display: inline-block;
+  background: var(--primary-color, #FF4B67);
+  color: #fff;
+  border: none;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 18px;
+  border-radius: var(--border-radius-button, 8px);
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.tka-cp-manage-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.tka-cp-section {
+  margin-bottom: 32px;
+}
+
+.tka-cp-heading {
+  margin: 0 0 6px 0;
+  font-size: 1.25rem;
+}
+
+.tka-cp-desc {
+  margin: 0 0 14px 0;
+  opacity: 0.85;
+}
+
+.tka-cp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+}
+
+.tka-cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  margin: 0;
+}
+
+.tka-cp-table th,
+.tka-cp-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  vertical-align: top;
+}
+
+.tka-cp-table thead th {
+  background: rgba(0, 0, 0, 0.03);
+  font-weight: 600;
+}
+
+.tka-cp-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tka-cp-provider {
+  font-size: 12px;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+.tka-cp-privacy {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.tka-cp-cookies {
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.tka-cp-updated {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 16px;
 }
 

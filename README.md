@@ -18,6 +18,7 @@ A lightweight, enterprise-grade Cookie Consent Management Platform (CMP) for Wor
   - [Async Race Conditions & Sequential Execution](#5-async-race-conditions--sequential-execution)
 - [Third-Party Iframe & Embed Blocker](#third-party-iframe--embed-blocker)
 - [Google Consent Mode v2 & dataLayer](#google-consent-mode-v2--datalayer)
+- [Auto Cookie Policy Generator](#auto-cookie-policy-generator)
 - [Built-In Service Catalog](#built-in-service-catalog)
 - [Developer API & Events](#developer-api--events)
 - [UI Customization & CSS Variables](#ui-customization--css-variables)
@@ -208,6 +209,17 @@ dataLayer.push({
 
 ---
 
+## Auto Cookie Policy Generator
+
+Use the `[tka_cookie_policy]` (or `[tka_cookie_table]`) shortcode on any page to render a grouped Cookie Declaration table:
+
+- Includes essential WordPress (and WooCommerce, if active) cookies.
+- Automatically includes services detected by the **Script Scanner** (including tags discovered inside published Google Tag Manager `GTM-*` containers) as well as configured custom scripts.
+- Includes a **Manage Cookie Preferences** button (`.tka-cookie-settings-toggle`).
+- Optional shortcode attributes: `show_button="true"`, `show_empty="false"`.
+
+---
+
 ## Built-In Service Catalog
 
 | Service | Type | Category | Default Signatures |
@@ -273,12 +285,30 @@ The banner styles can be overridden using CSS custom properties:
 ```css
 #tka-cookie-banner.tka-cookie-banner {
   --tka-cb-bg: rgba(20, 20, 24, 0.95);
-  --tka-cb-primary-color: #E8FE87;
-  --tka-cb-primary-color-hover: #ffffff;
-  --tka-cb-text-color: #ffffff;
   --tka-cb-title-color: #E8FE87;
+  --tka-cb-text-color: #ffffff;
   --tka-cb-font-family: "Space Mono", monospace;
   --tka-cb-border-radius: 0px;
+
+  /* Primary Button */
+  --tka-cb-btn-primary-bg: #E8FE87;
+  --tka-cb-btn-primary-bg-hover: #ffffff;
+  --tka-cb-btn-primary-color: #141418;
+  --tka-cb-btn-primary-color-hover: #141418;
+  --tka-cb-btn-primary-border: none;
+
+  /* Secondary Button */
+  --tka-cb-btn-secondary-bg: #272730;
+  --tka-cb-btn-secondary-bg-hover: #353542;
+  --tka-cb-btn-secondary-color: #ffffff;
+  --tka-cb-btn-secondary-color-hover: #ffffff;
+  --tka-cb-btn-secondary-border: none;
+
+  /* Text Links */
+  --tka-cb-btn-link-color: #ffffff;
+  --tka-cb-btn-link-color-hover: #E8FE87;
+  --tka-cb-link-color: #E8FE87;
+  --tka-cb-link-color-hover: #ffffff;
 }
 ```
 
