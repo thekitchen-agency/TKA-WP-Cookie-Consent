@@ -1,0 +1,238 @@
+/* TKA Cookie Consent — Spacious Card-Based Admin UI */
+.tka-cc-admin {
+  max-width: 1200px;
+}
+
+.tka-cc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tka-cc-version {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+  background: #f1f5f9;
+  padding: 2px 8px;
+  border-radius: 999px;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+.tka-cc-card {
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.tka-cc-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f0f0f1;
+}
+
+.tka-cc-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1d2327;
+}
+
+.tka-cc-card__desc {
+  margin: 4px 0 0;
+  color: #646970;
+  font-size: 13px;
+}
+
+.tka-cc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px 24px;
+}
+
+.tka-cc-grid--3 {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.tka-cc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tka-cc-field--full {
+  grid-column: 1 / -1;
+}
+
+.tka-cc-field label {
+  font-weight: 600;
+  font-size: 13px;
+  color: #1d2327;
+}
+
+.tka-cc-field input[type="text"],
+.tka-cc-field input[type="url"],
+.tka-cc-field input[type="number"],
+.tka-cc-field select,
+.tka-cc-field textarea {
+  width: 100%;
+  max-width: 100%;
+  padding: 6px 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+}
+
+.tka-cc-field textarea {
+  min-height: 80px;
+}
+
+.tka-cc-help {
+  margin: 0;
+  font-size: 12px;
+  color: #646970;
+}
+
+.tka-cc-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tka-cc-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tka-cc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  border-radius: 8px;
+  padding: 14px 20px;
+}
+
+.tka-cc-lang-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Service Registry Cards */
+.tka-cc-service-card {
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+
+.tka-cc-service-card summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  background: #f8fafc;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.tka-cc-service-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.tka-cc-service-card[open] summary {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.tka-cc-service-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tka-cc-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.tka-cc-service-card__body {
+  padding: 20px;
+}
+
+.tka-cc-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.tka-cc-stat {
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  border-radius: 8px;
+  padding: 14px 18px;
+}
+
+.tka-cc-stat__label {
+  font-size: 12px;
+  color: #646970;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.tka-cc-stat__val {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1d2327;
+}
+
+.tka-cc-input-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tka-cc-input-group input {
+  flex: 1 1 auto;
+}
+
+.tka-cc-code-block {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+  margin: 8px 0 0;
+}

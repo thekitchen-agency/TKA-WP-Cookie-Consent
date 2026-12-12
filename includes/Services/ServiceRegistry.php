@@ -2,475 +2,347 @@
 
 namespace Tka\CookieConsent\Services;
 
+use Tka\CookieConsent\Settings\SettingsManager;
+
+if (!defined('WPINC')) {
+    die;
+}
+
+/**
+ * Built-in Enterprise Service Catalog & Dynamic Registry Helper.
+ */
 class ServiceRegistry
 {
     /**
-     * Get list of known services and their detection signatures.
-     * Note: String literals are stored untranslated here to prevent premature
-     * _load_textdomain_just_in_time calls before WordPress 'init' hook.
-     *
-     * @return array
+     * Built-in known third-party trackers, embeds, and services signature database.
+     * Combines Craft TKA Cookie Monster signatures with WordPress enterprise GTM/script signatures.
      */
-    public static function get_services(): array
+    public static function knownSignatures(): array
     {
         return [
-            // --- STATISTICS ---
             'google_analytics' => [
-                'name'        => 'Google Analytics 4',
-                'provider'    => 'Google Ireland Ltd.',
-                'privacy_url' => 'https://policies.google.com/privacy',
-                'category'    => 'statistics',
-                'type'        => 'script',
-                'signatures'  => [
-                    'google-analytics.com',
-                    'googletagmanager.com/gtag/js',
-                    'analytics.js',
-                    'gtag(',
+                'handle' => 'google_analytics',
+                'category' => 'analytics',
+                'provider' => 'Google Ireland Limited / Google LLC',
+                'privacyPolicyUrl' => 'https://policies.google.com/privacy',
+                'cookieNames' => ['_ga', '_ga_*', '_gid', '_gat*'],
+                'scriptPatterns' => ['googletagmanager.com/gtag/js', 'google-analytics.com/analytics.js', 'google-analytics.com'],
+                'matchRegex' => '/(googletagmanager\.com\/gtag\/js|google-analytics\.com|G-[A-Z0-9]{6,12}|UA-\d+-\d+)/i',
+                'gtmTags' => ['__googtag', '__gaawc', '__gaawe', '__ua'],
+                'duration' => '2 years (_ga) / 24 hours (_gid)',
+                'type' => 'http',
+                'translations' => [
+                    'en' => ['name' => 'Google Analytics 4', 'purpose' => 'Measures website traffic, page views, and user interaction statistics.'],
+                    'de' => ['name' => 'Google Analytics 4', 'purpose' => 'Misst Website-Traffic, Seitenaufrufe und Nutzungsstatistiken.'],
+                    'fr' => ['name' => 'Google Analytics 4', 'purpose' => 'Mesure le trafic du site Web, les pages vues et les statistiques d’interaction.'],
+                    'it' => ['name' => 'Google Analytics 4', 'purpose' => 'Misura il traffico del sito web, le visualizzazioni di pagina e le statistiche di interazione.'],
                 ],
-                'gtm_tags'    => ['__googtag', '__gaawc', '__gaawe', '__ua'],
-                'cookies'     => ['_ga', '_gid', '_gat', '_ga_'],
-                'retention'   => 'Up to 2 years',
-                'description' => 'Google Analytics performance and usage measurement.',
             ],
             'google_tag_manager' => [
-                'name'        => 'Google Tag Manager',
-                'provider'    => 'Google Ireland Ltd.',
-                'privacy_url' => 'https://policies.google.com/privacy',
-                'category'    => 'statistics',
-                'type'        => 'script',
-                'signatures'  => [
-                    'googletagmanager.com/gtm.js',
+                'handle' => 'google_tag_manager',
+                'category' => 'analytics',
+                'provider' => 'Google Ireland Limited / Google LLC',
+                'privacyPolicyUrl' => 'https://policies.google.com/privacy',
+                'cookieNames' => ['_gtm'],
+                'scriptPatterns' => ['googletagmanager.com/gtm.js'],
+                'matchRegex' => '/(googletagmanager\.com\/gtm\.js|GTM-[A-Z0-9]{4,10})/i',
+                'gtmTags' => [],
+                'duration' => 'Session',
+                'type' => 'script',
+                'translations' => [
+                    'en' => ['name' => 'Google Tag Manager', 'purpose' => 'Manages website tags and triggers Consent Mode v2 signals.'],
+                    'de' => ['name' => 'Google Tag Manager', 'purpose' => 'Verwaltet Website-Tags und steuert Consent Mode v2 Signale.'],
+                    'fr' => ['name' => 'Google Tag Manager', 'purpose' => 'Gère les balises du site Web et déclenche les signaux Consent Mode v2.'],
+                    'it' => ['name' => 'Google Tag Manager', 'purpose' => 'Gestisce i tag del sito web e attiva i segnali Consent Mode v2.'],
                 ],
-                'cookies'     => ['_gtm'],
-                'retention'   => 'Session',
-                'description' => 'Tag management container by Google.',
-            ],
-            'hotjar' => [
-                'name'        => 'Hotjar',
-                'provider'    => 'Hotjar Ltd.',
-                'privacy_url' => 'https://www.hotjar.com/legal/policies/privacy/',
-                'category'    => 'statistics',
-                'type'        => 'script',
-                'signatures'  => [
-                    'static.hotjar.com',
-                    'hotjar.js',
-                    'hjSetting',
-                ],
-                'gtm_tags'    => ['__hjtc'],
-                'cookies'     => ['_hjSessionUser', '_hjSession', '_hjIncludedInPageviewSample', '_hjid'],
-                'retention'   => 'Up to 1 year',
-                'description' => 'User behavior analytics and heatmaps.',
-            ],
-            'matomo' => [
-                'name'        => 'Matomo (Piwik)',
-                'provider'    => 'Matomo / Self-hosted',
-                'privacy_url' => 'https://matomo.org/privacy-policy/',
-                'category'    => 'statistics',
-                'type'        => 'script',
-                'signatures'  => [
-                    'matomo.js',
-                    'piwik.js',
-                    '_paq.push',
-                ],
-                'cookies'     => ['_pk_id', '_pk_ses'],
-                'retention'   => 'Up to 13 months',
-                'description' => 'Privacy-friendly web analytics platform.',
-            ],
-            'clarity' => [
-                'name'        => 'Microsoft Clarity',
-                'provider'    => 'Microsoft Corporation',
-                'privacy_url' => 'https://privacy.microsoft.com/privacystatement',
-                'category'    => 'statistics',
-                'type'        => 'script',
-                'signatures'  => [
-                    'clarity.ms/tag',
-                    'clarity.ms/s/',
-                ],
-                'cookies'     => ['_clck', '_clsk'],
-                'retention'   => 'Up to 1 year',
-                'description' => 'Microsoft Clarity user behavior and session recording.',
-            ],
-
-            // --- MARKETING ---
-            'meta_pixel' => [
-                'name'        => 'Meta Pixel (Facebook)',
-                'provider'    => 'Meta Platforms Ireland Ltd.',
-                'privacy_url' => 'https://www.facebook.com/privacy/policy/',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'connect.facebook.net',
-                    'fbevents.js',
-                    'fbq(',
-                ],
-                'cookies'     => ['_fbp', '_fbc'],
-                'retention'   => '90 days',
-                'description' => 'Meta advertising and conversion tracking pixel.',
             ],
             'google_ads' => [
-                'name'        => 'Google Ads / DoubleClick',
-                'provider'    => 'Google Ireland Ltd.',
-                'privacy_url' => 'https://policies.google.com/privacy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'doubleclick.net',
-                    'googleadservices.com',
-                    'adsbygoogle.js',
+                'handle' => 'google_ads',
+                'category' => 'marketing',
+                'provider' => 'Google Ireland Limited',
+                'privacyPolicyUrl' => 'https://policies.google.com/privacy',
+                'cookieNames' => ['_gcl_au', '_gcl_aw', 'IDE', 'DSID'],
+                'scriptPatterns' => ['googleadservices.com', 'googlesyndication.com', 'doubleclick.net'],
+                'matchRegex' => '/(googleadservices\.com|googlesyndication\.com|doubleclick\.net|AW-\d{6,12})/i',
+                'gtmTags' => ['__awct', '__sp', '__gclidw'],
+                'duration' => '90 days - 13 months',
+                'type' => 'pixel',
+                'translations' => [
+                    'en' => ['name' => 'Google Ads & Remarketing', 'purpose' => 'Conversion tracking and remarketing for Google Ads campaigns.'],
+                    'de' => ['name' => 'Google Ads & Remarketing', 'purpose' => 'Conversion-Tracking und Remarketing für Google Ads-Kampagnen.'],
+                    'fr' => ['name' => 'Google Ads & Remarketing', 'purpose' => 'Suivi des conversions et remarketing pour les campagnes Google Ads.'],
+                    'it' => ['name' => 'Google Ads & Remarketing', 'purpose' => 'Monitoraggio delle conversioni e remarketing per le campagne Google Ads.'],
                 ],
-                'gtm_tags'    => ['__awct', '__sp', '__gclidw'],
-                'cookies'     => ['IDE', 'DSID', '__gads', '__gpi'],
-                'retention'   => 'Up to 13 months',
-                'description' => 'Targeted advertising and conversion measurement.',
+            ],
+            'meta_pixel' => [
+                'handle' => 'meta_pixel',
+                'category' => 'marketing',
+                'provider' => 'Meta Platforms Ireland Limited',
+                'privacyPolicyUrl' => 'https://www.facebook.com/privacy/policy',
+                'cookieNames' => ['_fbp', '_fbc', 'fr'],
+                'scriptPatterns' => ['connect.facebook.net', 'facebook.com/tr'],
+                'matchRegex' => '/(connect\.facebook\.net|fbq\s*\(|facebook\.com\/tr)/i',
+                'gtmTags' => [],
+                'duration' => '3 months',
+                'type' => 'pixel',
+                'translations' => [
+                    'en' => ['name' => 'Meta (Facebook) Pixel', 'purpose' => 'Tracks conversions and builds target audiences for Meta advertising.'],
+                    'de' => ['name' => 'Meta (Facebook) Pixel', 'purpose' => 'Erfasst Conversions und erstellt Zielgruppen für Meta-Werbung.'],
+                    'fr' => ['name' => 'Meta (Facebook) Pixel', 'purpose' => 'Suit les conversions et crée des audiences pour la publicité Meta.'],
+                    'it' => ['name' => 'Meta (Facebook) Pixel', 'purpose' => 'Monitora le conversioni e crea segmenti di pubblico per la pubblicità Meta.'],
+                ],
             ],
             'linkedin_insight' => [
-                'name'        => 'LinkedIn Insight Tag',
-                'provider'    => 'LinkedIn Ireland Unlimited Company',
-                'privacy_url' => 'https://www.linkedin.com/legal/privacy-policy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'snap.licdn.com',
-                    'linkedin.com/px',
-                    '_linkedin_partner_id',
+                'handle' => 'linkedin_insight',
+                'category' => 'marketing',
+                'provider' => 'LinkedIn Ireland Unlimited Company',
+                'privacyPolicyUrl' => 'https://www.linkedin.com/legal/privacy-policy',
+                'cookieNames' => ['bcookie', 'lidc', 'UserMatchHistory', 'AnalyticsSyncHistory'],
+                'scriptPatterns' => ['snap.licdn.com'],
+                'matchRegex' => '/(snap\.licdn\.com|_linkedin_partner_id)/i',
+                'gtmTags' => ['__bzi'],
+                'duration' => '30 days - 1 year',
+                'type' => 'pixel',
+                'translations' => [
+                    'en' => ['name' => 'LinkedIn Insight Tag', 'purpose' => 'Enables campaign reporting and conversion tracking for LinkedIn ads.'],
+                    'de' => ['name' => 'LinkedIn Insight Tag', 'purpose' => 'Ermöglicht Kampagnen-Reporting und Conversion-Tracking für LinkedIn-Anzeigen.'],
+                    'fr' => ['name' => 'LinkedIn Insight Tag', 'purpose' => 'Permet le suivi des conversions et des campagnes publicitaires LinkedIn.'],
+                    'it' => ['name' => 'LinkedIn Insight Tag', 'purpose' => 'Consente il monitoraggio delle conversioni per gli annunci LinkedIn.'],
                 ],
-                'gtm_tags'    => ['__bzi'],
-                'cookies'     => ['li_sugr', 'bcookie', 'lidc'],
-                'retention'   => 'Up to 1 year',
-                'description' => 'LinkedIn audience insights and conversion tracking.',
+            ],
+            'microsoft_clarity' => [
+                'handle' => 'microsoft_clarity',
+                'category' => 'analytics',
+                'provider' => 'Microsoft Corporation',
+                'privacyPolicyUrl' => 'https://privacy.microsoft.com/privacystatement',
+                'cookieNames' => ['_clck', '_clsk', 'CLID', 'MR', 'MUID'],
+                'scriptPatterns' => ['clarity.ms/tag', 'clarity.ms/s/'],
+                'matchRegex' => '/(clarity\.ms\/tag|clarity\.ms\/s\/)/i',
+                'gtmTags' => [],
+                'duration' => '1 year',
+                'type' => 'http',
+                'translations' => [
+                    'en' => ['name' => 'Microsoft Clarity / UET', 'purpose' => 'Captures heatmaps and session analytics to improve website usability.'],
+                    'de' => ['name' => 'Microsoft Clarity / UET', 'purpose' => 'Erstellt Heatmaps und Nutzungsanalysen zur Verbesserung der Benutzerfreundlichkeit.'],
+                    'fr' => ['name' => 'Microsoft Clarity / UET', 'purpose' => 'Capture des cartes de chaleur et des analyses de session pour améliorer l’ergonomie.'],
+                    'it' => ['name' => 'Microsoft Clarity / UET', 'purpose' => 'Acquisisce mappe di calore e analisi delle sessioni per migliorare l’usabilità.'],
+                ],
+            ],
+            'hotjar' => [
+                'handle' => 'hotjar',
+                'category' => 'analytics',
+                'provider' => 'Hotjar Ltd.',
+                'privacyPolicyUrl' => 'https://www.hotjar.com/legal/policies/privacy/',
+                'cookieNames' => ['_hjSessionUser_*', '_hjSession_*', '_hj*'],
+                'scriptPatterns' => ['static.hotjar.com', 'hotjar.js'],
+                'matchRegex' => '/(static\.hotjar\.com|hotjar\.js|hjid)/i',
+                'gtmTags' => ['__hjtc'],
+                'duration' => '30 minutes - 1 year',
+                'type' => 'http',
+                'translations' => [
+                    'en' => ['name' => 'Hotjar', 'purpose' => 'Provides user behavior analytics, heatmaps, and feedback polls.'],
+                    'de' => ['name' => 'Hotjar', 'purpose' => 'Bietet Analysen zum Nutzerverhalten, Heatmaps und Feedback-Umfragen.'],
+                    'fr' => ['name' => 'Hotjar', 'purpose' => 'Fournit des analyses comportementales, des cartes de chaleur et des sondages.'],
+                    'it' => ['name' => 'Hotjar', 'purpose' => 'Fornisce analisi del comportamento utente, mappe di calore e sondaggi.'],
+                ],
+            ],
+            'matomo' => [
+                'handle' => 'matomo',
+                'category' => 'analytics',
+                'provider' => 'Matomo Analytics',
+                'privacyPolicyUrl' => 'https://matomo.org/privacy-policy/',
+                'cookieNames' => ['_pk_id*', '_pk_ses*', '_pk_ref*'],
+                'scriptPatterns' => ['matomo.js', 'piwik.js'],
+                'matchRegex' => '/(matomo\.js|piwik\.js|_paq\.push)/i',
+                'gtmTags' => [],
+                'duration' => '13 months (_pk_id) / 30 minutes (_pk_ses)',
+                'type' => 'http',
+                'translations' => [
+                    'en' => ['name' => 'Matomo Analytics', 'purpose' => 'Privacy-focused web analytics platform measuring visitor interactions.'],
+                    'de' => ['name' => 'Matomo Analytics', 'purpose' => 'Datenschutzfreundliche Webanalyse zur Messung von Besucherinteraktionen.'],
+                    'fr' => ['name' => 'Matomo Analytics', 'purpose' => 'Plateforme d’analyse Web axée sur la confidentialité.'],
+                    'it' => ['name' => 'Matomo Analytics', 'purpose' => 'Piattaforma di analisi web orientata alla privacy.'],
+                ],
             ],
             'tiktok_pixel' => [
-                'name'        => 'TikTok Pixel',
-                'provider'    => 'TikTok Technology Limited',
-                'privacy_url' => 'https://www.tiktok.com/legal/privacy-policy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'analytics.tiktok.com',
-                    'ttq.load',
+                'handle' => 'tiktok_pixel',
+                'category' => 'marketing',
+                'provider' => 'TikTok Technology Limited',
+                'privacyPolicyUrl' => 'https://www.tiktok.com/legal/privacy-policy',
+                'cookieNames' => ['_ttp', '_tt_enable_cookie'],
+                'scriptPatterns' => ['analytics.tiktok.com'],
+                'matchRegex' => '/(analytics\.tiktok\.com|ttq\.load)/i',
+                'gtmTags' => [],
+                'duration' => '13 months',
+                'type' => 'pixel',
+                'translations' => [
+                    'en' => ['name' => 'TikTok Pixel', 'purpose' => 'Measures TikTok advertising campaign performance and conversions.'],
+                    'de' => ['name' => 'TikTok Pixel', 'purpose' => 'Misst die Leistung und Conversions von TikTok-Werbekampagnen.'],
+                    'fr' => ['name' => 'TikTok Pixel', 'purpose' => 'Mesure les performances des campagnes publicitaires TikTok.'],
+                    'it' => ['name' => 'TikTok Pixel', 'purpose' => 'Misura le prestazioni delle campagne pubblicitarie TikTok.'],
                 ],
-                'cookies'     => ['_ttp'],
-                'retention'   => '13 months',
-                'description' => 'TikTok conversion and campaign optimization.',
-            ],
-            'twitter_pixel' => [
-                'name'        => 'X (Twitter) Pixel',
-                'provider'    => 'X Corp.',
-                'privacy_url' => 'https://x.com/privacy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'ads-twitter.com',
-                    'static.ads-twitter.com',
-                    'twq(',
-                ],
-                'cookies'     => ['muc_ads', 'personalization_id'],
-                'retention'   => 'Up to 2 years',
-                'description' => 'X / Twitter advertising tracking pixel.',
             ],
             'pinterest_tag' => [
-                'name'        => 'Pinterest Tag',
-                'provider'    => 'Pinterest Europe Ltd.',
-                'privacy_url' => 'https://policy.pinterest.com/privacy-policy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'assets.pinterest.com',
-                    'pintrk(',
+                'handle' => 'pinterest_tag',
+                'category' => 'marketing',
+                'provider' => 'Pinterest Europe Ltd.',
+                'privacyPolicyUrl' => 'https://policy.pinterest.com/privacy-policy',
+                'cookieNames' => ['_pinterest_ct_ua', '_pin_unauth'],
+                'scriptPatterns' => ['s.pinimg.com/ct/core.js', 'ct.pinterest.com'],
+                'matchRegex' => '/(s\.pinimg\.com\/ct|ct\.pinterest\.com|pintrk\s*\()/i',
+                'gtmTags' => ['__pinit'],
+                'duration' => '1 year',
+                'type' => 'pixel',
+                'translations' => [
+                    'en' => ['name' => 'Pinterest Tag', 'purpose' => 'Tracks conversions and audience engagement from Pinterest ads.'],
+                    'de' => ['name' => 'Pinterest Tag', 'purpose' => 'Erfasst Conversions und Interaktionen aus Pinterest-Anzeigen.'],
+                    'fr' => ['name' => 'Pinterest Tag', 'purpose' => 'Suit les conversions des publicités Pinterest.'],
+                    'it' => ['name' => 'Pinterest Tag', 'purpose' => 'Monitora le conversioni dagli annunci Pinterest.'],
                 ],
-                'gtm_tags'    => ['__pinit'],
-                'cookies'     => ['_epik', '_pinterest_ct_ua'],
-                'retention'   => '1 year',
-                'description' => 'Pinterest campaign conversion tracking.',
             ],
             'hubspot' => [
-                'name'        => 'HubSpot',
-                'provider'    => 'HubSpot, Inc.',
-                'privacy_url' => 'https://legal.hubspot.com/privacy-policy',
-                'category'    => 'marketing',
-                'type'        => 'script',
-                'signatures'  => [
-                    'js.hs-scripts.com',
-                    'js.hsforms.net',
-                    'js.hs-analytics.net',
+                'handle' => 'hubspot',
+                'category' => 'marketing',
+                'provider' => 'HubSpot, Inc.',
+                'privacyPolicyUrl' => 'https://legal.hubspot.com/privacy-policy',
+                'cookieNames' => ['__hstc', 'hubspotutk', '__hssc', '__hssrc'],
+                'scriptPatterns' => ['js.hs-scripts.com', 'js.hsforms.net', 'js.hs-analytics.net'],
+                'matchRegex' => '/(js\.hs-scripts\.com|js\.hsforms\.net|js\.hs-analytics\.net)/i',
+                'gtmTags' => [],
+                'duration' => '6 - 13 months',
+                'type' => 'http',
+                'translations' => [
+                    'en' => ['name' => 'HubSpot', 'purpose' => 'Provides CRM tracking, forms, and marketing automation.'],
+                    'de' => ['name' => 'HubSpot', 'purpose' => 'Ermöglicht CRM-Tracking, Formulare und Marketing-Automatisierung.'],
+                    'fr' => ['name' => 'HubSpot', 'purpose' => 'Fournit le suivi CRM, les formulaires et l’automatisation marketing.'],
+                    'it' => ['name' => 'HubSpot', 'purpose' => 'Fornisce tracciamento CRM, moduli e automazione marketing.'],
                 ],
-                'cookies'     => ['hubspotutk', '__hstc', '__hssc'],
-                'retention'   => 'Session to 6 months',
-                'description' => 'HubSpot marketing automation, CRM, and forms.',
             ],
-            'youtube' => [
-                'name'        => 'YouTube',
-                'provider'    => 'Google Ireland Ltd.',
-                'privacy_url' => 'https://policies.google.com/privacy',
-                'category'    => 'marketing',
-                'type'        => 'iframe',
-                'signatures'  => [
-                    'youtube.com/embed/',
-                    'youtube-nocookie.com/embed/',
-                    'youtu.be/',
+            'youtube_embed' => [
+                'handle' => 'youtube_embed',
+                'category' => 'preferences',
+                'provider' => 'Google Ireland Limited (YouTube)',
+                'privacyPolicyUrl' => 'https://policies.google.com/privacy',
+                'cookieNames' => ['YSC', 'VISITOR_INFO1_LIVE', 'PREF'],
+                'scriptPatterns' => ['youtube.com/embed', 'youtube-nocookie.com/embed', 'youtube.com/iframe_api'],
+                'matchRegex' => '/(youtube\.com\/embed|youtube-nocookie\.com\/embed|youtube\.com\/iframe_api|youtu\.be)/i',
+                'gtmTags' => [],
+                'duration' => 'Session / 6 months',
+                'type' => 'iframe',
+                'translations' => [
+                    'en' => ['name' => 'YouTube Video Embeds', 'purpose' => 'Plays embedded YouTube videos directly on the website.'],
+                    'de' => ['name' => 'YouTube Video-Einbettung', 'purpose' => 'Spielt eingebettete YouTube-Videos direkt auf der Website ab.'],
+                    'fr' => ['name' => 'Vidéos YouTube intégrées', 'purpose' => 'Lit les vidéos YouTube intégrées directement sur le site Web.'],
+                    'it' => ['name' => 'Video YouTube incorporati', 'purpose' => 'Riproduce i video YouTube incorporati direttamente sul sito web.'],
                 ],
-                'cookies'     => ['VISITOR_INFO1_LIVE', 'YSC', 'PREF'],
-                'retention'   => 'Session to 8 months',
-                'description' => 'YouTube embedded video player.',
             ],
-            'vimeo' => [
-                'name'        => 'Vimeo',
-                'provider'    => 'Vimeo, Inc.',
-                'privacy_url' => 'https://vimeo.com/privacy',
-                'category'    => 'marketing',
-                'type'        => 'iframe',
-                'signatures'  => [
-                    'player.vimeo.com/video/',
+            'vimeo_embed' => [
+                'handle' => 'vimeo_embed',
+                'category' => 'preferences',
+                'provider' => 'Vimeo.com, Inc.',
+                'privacyPolicyUrl' => 'https://vimeo.com/privacy',
+                'cookieNames' => ['vuid', '__cf_bm'],
+                'scriptPatterns' => ['player.vimeo.com'],
+                'matchRegex' => '/(player\.vimeo\.com)/i',
+                'gtmTags' => [],
+                'duration' => '2 years',
+                'type' => 'iframe',
+                'translations' => [
+                    'en' => ['name' => 'Vimeo Video Embeds', 'purpose' => 'Plays embedded Vimeo videos directly on the website.'],
+                    'de' => ['name' => 'Vimeo Video-Einbettung', 'purpose' => 'Spielt eingebettete Vimeo-Videos direkt auf der Website ab.'],
+                    'fr' => ['name' => 'Vidéos Vimeo intégrées', 'purpose' => 'Lit les vidéos Vimeo intégrées directement sur le site Web.'],
+                    'it' => ['name' => 'Video Vimeo incorporati', 'purpose' => 'Riproduce i video Vimeo incorporati direttamente sul sito web.'],
                 ],
-                'cookies'     => ['vuid', '__cf_bm'],
-                'retention'   => 'Up to 2 years',
-                'description' => 'Vimeo embedded video player.',
             ],
-
-            // --- PREFERENCES ---
             'google_maps' => [
-                'name'        => 'Google Maps',
-                'provider'    => 'Google Ireland Ltd.',
-                'privacy_url' => 'https://policies.google.com/privacy',
-                'category'    => 'preferences',
-                'type'        => 'iframe',
-                'signatures'  => [
-                    'google.com/maps',
-                    'maps.google.com',
-                    'maps.googleapis.com',
+                'handle' => 'google_maps',
+                'category' => 'preferences',
+                'provider' => 'Google Ireland Limited',
+                'privacyPolicyUrl' => 'https://policies.google.com/privacy',
+                'cookieNames' => ['NID', 'CONSENT'],
+                'scriptPatterns' => ['google.com/maps', 'maps.googleapis.com'],
+                'matchRegex' => '/(google\.com\/maps\/embed|maps\.googleapis\.com\/maps\/api)/i',
+                'gtmTags' => [],
+                'duration' => '6 months',
+                'type' => 'iframe',
+                'translations' => [
+                    'en' => ['name' => 'Google Maps', 'purpose' => 'Displays interactive maps and location directions.'],
+                    'de' => ['name' => 'Google Maps', 'purpose' => 'Zeigt interaktive Karten und Routenplanungen an.'],
+                    'fr' => ['name' => 'Google Maps', 'purpose' => 'Affiche des cartes interactives et des itinéraires.'],
+                    'it' => ['name' => 'Google Maps', 'purpose' => 'Mostra mappe interattive e indicazioni stradali.'],
                 ],
-                'cookies'     => ['NID'],
-                'retention'   => '6 months',
-                'description' => 'Interactive map services.',
-            ],
-            'soundcloud' => [
-                'name'        => 'SoundCloud',
-                'provider'    => 'SoundCloud Global Limited & Co. KG',
-                'privacy_url' => 'https://soundcloud.com/pages/privacy',
-                'category'    => 'preferences',
-                'type'        => 'iframe',
-                'signatures'  => [
-                    'w.soundcloud.com/player',
-                    'soundcloud.com',
-                ],
-                'cookies'     => ['sc_anonymous_id'],
-                'retention'   => '10 years',
-                'description' => 'Embedded audio streaming.',
-            ],
-            'spotify' => [
-                'name'        => 'Spotify',
-                'provider'    => 'Spotify AB',
-                'privacy_url' => 'https://www.spotify.com/legal/privacy-policy/',
-                'category'    => 'preferences',
-                'type'        => 'iframe',
-                'signatures'  => [
-                    'open.spotify.com/embed',
-                ],
-                'cookies'     => ['sp_t', 'sp_landing'],
-                'retention'   => '1 year',
-                'description' => 'Embedded music player.',
             ],
         ];
     }
 
     /**
-     * Get strictly necessary / functional services active on WordPress.
-     *
-     * @return array
+     * Compile all blocking script patterns grouped by internal category handle.
+     * Merges active registered services with fallback known signatures.
      */
-    public static function get_essential_services(): array
+    public static function getCompiledBlockRules(): array
     {
-        $essential = [
-            'tka_cookie_consent' => [
-                'name'        => 'TKA Cookie Consent',
-                'provider'    => 'First-party (This Website)',
-                'privacy_url' => '',
-                'category'    => 'functional',
-                'type'        => 'cookie',
-                'signatures'  => [],
-                'cookies'     => ['wp_consent_functional', 'wp_consent_preferences', 'wp_consent_statistics', 'wp_consent_marketing', 'tka_consent_version'],
-                'retention'   => '1 year',
-                'description' => 'Stores your cookie consent preferences and policy version.',
-            ],
-            'wordpress_core' => [
-                'name'        => 'WordPress Core',
-                'provider'    => 'First-party (This Website)',
-                'privacy_url' => '',
-                'category'    => 'functional',
-                'type'        => 'cookie',
-                'signatures'  => [],
-                'cookies'     => ['wordpress_test_cookie', 'wordpress_logged_in_*', 'wp-settings-*'],
-                'retention'   => 'Session to 1 year',
-                'description' => 'Essential session and authentication cookies for WordPress functionality.',
-            ],
-        ];
+        $services = SettingsManager::getServices();
+        $rules = [];
 
-        if (class_exists('WooCommerce')) {
-            $essential['woocommerce'] = [
-                'name'        => 'WooCommerce',
-                'provider'    => 'First-party (This Website)',
-                'privacy_url' => '',
-                'category'    => 'functional',
-                'type'        => 'cookie',
-                'signatures'  => [],
-                'cookies'     => ['woocommerce_cart_hash', 'woocommerce_items_in_cart', 'wp_woocommerce_session_*'],
-                'retention'   => 'Session to 2 days',
-                'description' => 'Essential e-commerce cookies for shopping cart and checkout state.',
-            ];
-        }
-
-        return $essential;
-    }
-
-    /**
-     * Get compiled signatures grouped by category for script/iframe matching.
-     *
-     * @param array $custom_signatures Custom signatures defined by admin per category.
-     * @return array
-     */
-    public static function get_compiled_signatures(array $custom_signatures = []): array
-    {
-        $services = self::get_services();
-        $compiled = [
-            'statistics'  => [],
-            'marketing'   => [],
-            'preferences' => [],
-        ];
-
-        foreach ($services as $service) {
-            $cat = $service['category'];
-            if (!isset($compiled[$cat])) {
-                $compiled[$cat] = [];
-            }
-            foreach ($service['signatures'] as $sig) {
-                $compiled[$cat][] = $sig;
-            }
-        }
-
-        // Merge custom signatures
-        foreach (['statistics', 'marketing', 'preferences'] as $cat) {
-            if (!empty($custom_signatures[$cat]) && is_array($custom_signatures[$cat])) {
-                $compiled[$cat] = array_unique(array_merge($compiled[$cat], $custom_signatures[$cat]));
-            }
-        }
-
-        return $compiled;
-    }
-
-    /**
-     * Get known cookie names grouped by category (for client-side revocation cleanup).
-     *
-     * @return array
-     */
-    public static function get_cookies_by_category(): array
-    {
-        $grouped = [
-            'statistics'  => [],
-            'marketing'   => [],
-            'preferences' => [],
-        ];
-
-        foreach (self::get_services() as $service) {
-            $cat = $service['category'];
-            if (isset($grouped[$cat]) && !empty($service['cookies'])) {
-                $grouped[$cat] = array_merge($grouped[$cat], $service['cookies']);
-            }
-        }
-
-        foreach ($grouped as $cat => $cookies) {
-            $grouped[$cat] = array_values(array_unique($cookies));
-        }
-
-        return $grouped;
-    }
-
-    /**
-     * Find matching service for a URL or content string.
-     *
-     * @param string $content
-     * @return array|null
-     */
-    public static function match_service(string $content): ?array
-    {
-        $services = self::get_services();
-        foreach ($services as $key => $service) {
-            foreach ($service['signatures'] as $sig) {
-                if (stripos($content, $sig) !== false) {
-                    $service['key'] = $key;
-                    return $service;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Find all matching service keys in a given content string.
-     *
-     * @param string $content
-     * @return array
-     */
-    public static function match_all_services(string $content): array
-    {
-        $matched = [];
-        if (empty($content)) {
-            return $matched;
-        }
-
-        foreach (self::get_services() as $key => $service) {
-            foreach ($service['signatures'] as $sig) {
-                if (stripos($content, $sig) !== false) {
-                    $matched[] = $key;
-                    break;
+        foreach ($services as $svc) {
+            $category = SettingsManager::mapCategoryFromWp((string) ($svc['category'] ?? 'marketing'));
+            $handle = (string) ($svc['handle'] ?? '');
+            foreach (($svc['scriptPatterns'] ?? []) as $pattern) {
+                $pattern = trim((string) $pattern);
+                if ($pattern !== '') {
+                    $rules[] = [
+                        'pattern' => $pattern,
+                        'category' => $category,
+                        'service' => $handle,
+                        'type' => (string) ($svc['type'] ?? 'script'),
+                        'provider' => (string) ($svc['provider'] ?? ''),
+                    ];
                 }
             }
         }
 
-        return $matched;
-    }
-
-    /**
-     * Fetch a published Google Tag Manager container and detect services inside it.
-     *
-     * @param string $gtm_id GTM container ID (e.g. GTM-XXXXXXX).
-     * @return array List of matched ServiceRegistry keys.
-     */
-    public static function inspect_gtm_container(string $gtm_id): array
-    {
-        $gtm_id = strtoupper(trim($gtm_id));
-        if (!preg_match('/^GTM-[A-Z0-9]+$/', $gtm_id)) {
-            return [];
-        }
-
-        $response = wp_remote_get('https://www.googletagmanager.com/gtm.js?id=' . rawurlencode($gtm_id), [
-            'timeout' => 10,
-        ]);
-
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
-            return [];
-        }
-
-        $body = wp_remote_retrieve_body($response);
-        if (empty($body)) {
-            return [];
-        }
-
-        $matched = self::match_all_services($body);
-
-        foreach (self::get_services() as $key => $service) {
-            if ($key === 'google_tag_manager' || in_array($key, $matched, true)) {
+        // Also include known signatures so existing zero-code blocking works out of the box.
+        $registeredHandles = array_column($services, 'handle');
+        foreach (self::knownSignatures() as $key => $sig) {
+            if (in_array($key, $registeredHandles, true)) {
                 continue;
             }
-            if (!empty($service['gtm_tags'])) {
-                foreach ($service['gtm_tags'] as $tag) {
-                    if (strpos($body, '"' . $tag . '"') !== false || strpos($body, "'" . $tag . "'") !== false) {
-                        $matched[] = $key;
-                        break;
-                    }
+            foreach (($sig['scriptPatterns'] ?? []) as $pattern) {
+                $pattern = trim((string) $pattern);
+                if ($pattern !== '') {
+                    $rules[] = [
+                        'pattern' => $pattern,
+                        'category' => $sig['category'],
+                        'service' => $sig['handle'],
+                        'type' => $sig['type'],
+                        'provider' => $sig['provider'],
+                    ];
                 }
             }
         }
 
-        return array_values(array_diff(array_unique($matched), ['google_tag_manager']));
+        return $rules;
+    }
+
+    /**
+     * Match a URL or inline script snippet against compiled block rules.
+     */
+    public static function matchContent(string $haystack, bool $iframeOnly = false): ?array
+    {
+        if ($haystack === '') {
+            return null;
+        }
+
+        $lower = strtolower($haystack);
+        foreach (self::getCompiledBlockRules() as $rule) {
+            if ($iframeOnly && $rule['type'] !== 'iframe') {
+                continue;
+            }
+            if ($rule['pattern'] !== '' && str_contains($lower, strtolower($rule['pattern']))) {
+                return $rule;
+            }
+        }
+
+        return null;
     }
 }

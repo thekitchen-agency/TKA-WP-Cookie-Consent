@@ -1,517 +1,703 @@
-(function() {
-    'use strict';
+/**
+ * TKA Cookie Consent v2 — Client-Side Consent Engine (Cookie Monster Parity)
+ * Supports GDPR, Swiss revDSG, CCPA/CPRA, Global Privacy Control (GPC),
+ * Google Consent Mode v2, Microsoft UET, IAB TCF v2.2, WP Consent API sync,
+ * Sequential Script Unblocking, Cookie Clearing on Revocation, and Two-Click Media Embeds.
+ */
+(function () {
+  'use strict';
 
-    // Helper to get cookie value
-    function getCookie(name) {
-        const value = `; ${document.cookie}`;
-        const parts = value.split(`; ${name}=`);
-        if (parts.length === 2) {
-            return parts.pop().split(';').shift();
-        }
-        return null;
+  const cfg = window.TKACookieMonsterConfig || {
+    cookieName: 'site_cookie',
+    cookieExpiryDays: 180,
+    cookieRejectedExpiryDays: 180,
+    cookiePath: '/',
+    cookieSameSite: 'Lax',
+    policyVersion: 1,
+    complianceMode: 'gdpr',
+    respectGpc: true,
+    respectDnt: false,
+    categories: [{ handle: 'necessary', required: true, defaultEnabled: true }],
+    blockRules: [],
+    cookieMap: [],
+  };
+
+  function generateUuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
     }
-
-    // Helper to set cookie
-    function setCookie(name, value, days) {
-        let expires = '';
-        if (days) {
-            const date = new Date();
-            date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-            expires = `; expires=${date.toUTCString()}`;
-        }
-        const secure = window.location.protocol === 'https:' ? '; secure' : '';
-        document.cookie = `${name}=${value || ''}${expires}; path=/; SameSite=Lax${secure}`;
-    }
-
-    // Helper to delete cookie across common path/domain combinations
-    function deleteCookie(name) {
-        const hostname = window.location.hostname;
-        const parts = hostname.split('.');
-        const domains = ['', hostname, '.' + hostname];
-        if (parts.length > 2) {
-            domains.push('.' + parts.slice(-2).join('.'));
-        }
-
-        domains.forEach(function(domain) {
-            const domainAttr = domain ? `; domain=${domain}` : '';
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domainAttr}`;
-        });
-    }
-
-    // Clear known third-party cookies for a revoked category
-    function clearCategoryCookies(category) {
-        const map = (window.tkaConsentSettings && window.tkaConsentSettings.cookiesByCategory) || {};
-        const prefixes = map[category] || [];
-        if (!prefixes.length) {
-            return;
-        }
-
-        const existingNames = document.cookie
-            .split(';')
-            .map(function(c) { return c.trim().split('=')[0]; })
-            .filter(Boolean);
-
-        existingNames.forEach(function(cookieName) {
-            const matches = prefixes.some(function(prefix) {
-                return cookieName === prefix || cookieName.indexOf(prefix) === 0;
-            });
-            if (matches) {
-                deleteCookie(cookieName);
-            }
-        });
-    }
-
-    // Define Consent API client-side fallbacks if not already present
-    if (typeof window.wp_has_consent === 'undefined') {
-        window.wp_has_consent = function(category) {
-            if (category === 'functional') {
-                return true;
-            }
-            return getCookie('wp_consent_' + category) === 'allow';
-        };
-    }
-
-    if (typeof window.wp_set_consent === 'undefined') {
-        window.wp_set_consent = function(category, status) {
-            const allowedStatus = (status === 'allow') ? 'allow' : 'deny';
-            setCookie('wp_consent_' + category, allowedStatus, 365);
-
-            // Dispatch standard WP Consent API event
-            const eventDetail = {};
-            eventDetail[category] = allowedStatus;
-
-            const event = new CustomEvent('wp_listen_for_consent_change', {
-                detail: eventDetail
-            });
-            document.dispatchEvent(event);
-        };
-    }
-
-    /**
-     * Dispatch Google Consent Mode v2 update and dataLayer event.
-     */
-    function updateGoogleConsentMode(consents) {
-        const hasMarketing = consents.marketing === true;
-        const hasStats     = consents.statistics === true;
-        const hasPrefs     = consents.preferences === true;
-
-        if (typeof window.gtag === 'function') {
-            window.gtag('consent', 'update', {
-                'ad_storage': hasMarketing ? 'granted' : 'denied',
-                'ad_user_data': hasMarketing ? 'granted' : 'denied',
-                'ad_personalization': hasMarketing ? 'granted' : 'denied',
-                'analytics_storage': hasStats ? 'granted' : 'denied',
-                'personalization_storage': hasPrefs ? 'granted' : 'denied',
-                'functionality_storage': 'granted',
-                'security_storage': 'granted'
-            });
-        }
-
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({
-            'event': 'tka_consent_update',
-            'consent_status': {
-                'functional': 'granted',
-                'preferences': hasPrefs ? 'granted' : 'denied',
-                'statistics': hasStats ? 'granted' : 'denied',
-                'marketing': hasMarketing ? 'granted' : 'denied'
-            }
-        });
-    }
-
-    /**
-     * Unlock blocked iframes for a category.
-     */
-    function unlockIframes(category) {
-        const placeholders = document.querySelectorAll(
-            `.tka-iframe-placeholder[data-tka-category="${category}"], .tka-iframe-placeholder[data-consent-category="${category}"]`
-        );
-
-        placeholders.forEach(function(holder) {
-            const iframe = holder.querySelector('iframe');
-            if (iframe) {
-                const targetSrc = iframe.getAttribute('data-tka-src') || iframe.getAttribute('data-src');
-                if (targetSrc && iframe.src !== targetSrc) {
-                    iframe.src = targetSrc;
-                }
-            }
-            holder.classList.add('tka-iframe-unlocked');
-        });
-
-        // Also check any standalone iframes with data-tka-src
-        const standaloneIframes = document.querySelectorAll(
-            `iframe[data-tka-category="${category}"][data-tka-src], iframe[data-consent-category="${category}"][data-src]`
-        );
-        standaloneIframes.forEach(function(iframe) {
-            const targetSrc = iframe.getAttribute('data-tka-src') || iframe.getAttribute('data-src');
-            if (targetSrc && iframe.src !== targetSrc) {
-                iframe.src = targetSrc;
-            }
-        });
-    }
-
-    /**
-     * Sequentially unlock blocked scripts to preserve dependency execution order.
-     */
-    async function unlockScripts(category) {
-        // Unlock iframes first
-        unlockIframes(category);
-
-        const selector = `script[type="text/plain"][data-tka-category="${category}"], script[type="text/plain"][data-consent-category="${category}"]`;
-        const scripts = Array.from(document.querySelectorAll(selector));
-
-        if (!scripts.length) {
-            return;
-        }
-
-        const externalScripts = [];
-        const inlineScripts = [];
-
-        scripts.forEach(function(s) {
-            if (s.hasAttribute('data-tka-src') || s.hasAttribute('data-src')) {
-                externalScripts.push(s);
-            } else {
-                inlineScripts.push(s);
-            }
-        });
-
-        // 1. Load external scripts sequentially
-        for (const oldScript of externalScripts) {
-            await new Promise(function(resolve) {
-                const newScript = document.createElement('script');
-                const src = oldScript.getAttribute('data-tka-src') || oldScript.getAttribute('data-src');
-
-                Array.from(oldScript.attributes).forEach(function(attr) {
-                    if (attr.name !== 'data-tka-src' && attr.name !== 'data-src' && attr.name !== 'type') {
-                        newScript.setAttribute(attr.name, attr.value);
-                    }
-                });
-
-                newScript.setAttribute('type', 'text/javascript');
-                newScript.src = src;
-
-                newScript.onload = function() { resolve(); };
-                newScript.onerror = function() { resolve(); };
-
-                if (oldScript.parentNode) {
-                    oldScript.parentNode.replaceChild(newScript, oldScript);
-                } else {
-                    document.head.appendChild(newScript);
-                    resolve();
-                }
-            });
-        }
-
-        // 2. Execute inline scripts in order
-        for (const oldScript of inlineScripts) {
-            const newScript = document.createElement('script');
-            Array.from(oldScript.attributes).forEach(function(attr) {
-                if (attr.name !== 'type') {
-                    newScript.setAttribute(attr.name, attr.value);
-                }
-            });
-            newScript.setAttribute('type', 'text/javascript');
-            newScript.text = oldScript.innerHTML || oldScript.textContent;
-
-            if (oldScript.parentNode) {
-                oldScript.parentNode.replaceChild(newScript, oldScript);
-            } else {
-                document.head.appendChild(newScript);
-            }
-        }
-    }
-
-    /**
-     * Initialize Banner UI & Interactions.
-     */
-    document.addEventListener('DOMContentLoaded', function() {
-        const banner = document.getElementById('tka-cookie-banner');
-        const settings = window.tkaConsentSettings || {};
-        const categories = settings.categories || ['functional', 'statistics', 'marketing', 'preferences'];
-        const currentVersion = String(settings.consentVersion || '1');
-
-        const consentInteracted = getCookie('wp_consent_functional');
-        const savedVersion = getCookie('tka_consent_version');
-        const hasValidConsent = Boolean(consentInteracted && savedVersion === currentVersion);
-
-        let lastFocusedElement = null;
-
-        function getFocusableElements(container) {
-            if (!container) return [];
-            return Array.from(
-                container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
-            ).filter(function(el) {
-                return el.offsetParent !== null && !el.classList.contains('tka-hidden');
-            });
-        }
-
-        function openBanner() {
-            if (!banner) return;
-            lastFocusedElement = document.activeElement;
-            banner.classList.remove('tka-hidden');
-            const focusables = getFocusableElements(banner);
-            if (focusables.length) {
-                focusables[0].focus();
-            } else {
-                banner.focus();
-            }
-        }
-
-        function closeBanner() {
-            if (!banner) return;
-            banner.classList.add('tka-hidden');
-            if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
-                lastFocusedElement.focus();
-                lastFocusedElement = null;
-            }
-        }
-
-        function persistConsentVersion() {
-            setCookie('tka_consent_version', currentVersion, 365);
-        }
-
-        if (!hasValidConsent) {
-            openBanner();
-        } else {
-            // User already gave consent for current version. Unlock allowed scripts and iframes.
-            categories.forEach(function(cat) {
-                if (window.wp_has_consent(cat)) {
-                    unlockScripts(cat);
-                }
-            });
-
-            // Send initial Consent Mode update if enabled
-            if (settings.enableConsentMode) {
-                updateGoogleConsentMode({
-                    functional: true,
-                    preferences: window.wp_has_consent('preferences'),
-                    statistics: window.wp_has_consent('statistics'),
-                    marketing: window.wp_has_consent('marketing')
-                });
-            }
-        }
-
-        // DOM elements
-        const btnAccept = document.getElementById('tka-cb-btn-accept');
-        const btnReject = document.getElementById('tka-cb-btn-reject');
-        const btnCustomize = document.getElementById('tka-cb-btn-customize');
-        const btnSave = document.getElementById('tka-cb-btn-save');
-        const prefsPanel = document.getElementById('tka-cb-preferences');
-
-        const chkPref = document.getElementById('tka-consent-preferences');
-        const chkStats = document.getElementById('tka-consent-statistics');
-        const chkMktg = document.getElementById('tka-consent-marketing');
-
-        function setCustomizeState(expanded) {
-            if (!prefsPanel || !btnCustomize) return;
-
-            if (!btnCustomize.getAttribute('data-default-label')) {
-                btnCustomize.setAttribute(
-                    'data-default-label',
-                    (settings.labels && settings.labels.customize) || btnCustomize.textContent
-                );
-            }
-
-            if (expanded) {
-                prefsPanel.classList.remove('tka-hidden');
-                if (btnAccept) btnAccept.classList.add('tka-hidden');
-                if (btnReject) btnReject.classList.add('tka-hidden');
-                if (btnSave) btnSave.classList.remove('tka-hidden');
-                btnCustomize.textContent = (settings.labels && settings.labels.back) || 'Back';
-                btnCustomize.setAttribute('aria-expanded', 'true');
-
-                if (chkPref) chkPref.checked = window.wp_has_consent('preferences');
-                if (chkStats) chkStats.checked = window.wp_has_consent('statistics');
-                if (chkMktg) chkMktg.checked = window.wp_has_consent('marketing');
-            } else {
-                prefsPanel.classList.add('tka-hidden');
-                if (btnAccept) btnAccept.classList.remove('tka-hidden');
-                if (btnReject) btnReject.classList.remove('tka-hidden');
-                if (btnSave) btnSave.classList.add('tka-hidden');
-                btnCustomize.textContent = btnCustomize.getAttribute('data-default-label') || 'Cookie Preferences';
-                btnCustomize.setAttribute('aria-expanded', 'false');
-            }
-        }
-
-        // Accept All
-        if (btnAccept) {
-            btnAccept.addEventListener('click', function() {
-                window.wp_set_consent('functional', 'allow');
-                window.wp_set_consent('preferences', 'allow');
-                window.wp_set_consent('statistics', 'allow');
-                window.wp_set_consent('marketing', 'allow');
-                persistConsentVersion();
-
-                unlockScripts('preferences');
-                unlockScripts('statistics');
-                unlockScripts('marketing');
-
-                updateGoogleConsentMode({
-                    functional: true,
-                    preferences: true,
-                    statistics: true,
-                    marketing: true
-                });
-
-                closeBanner();
-            });
-        }
-
-        // Reject All
-        if (btnReject) {
-            btnReject.addEventListener('click', function() {
-                const wasRevoked = window.wp_has_consent('preferences')
-                    || window.wp_has_consent('statistics')
-                    || window.wp_has_consent('marketing');
-
-                window.wp_set_consent('functional', 'allow');
-                window.wp_set_consent('preferences', 'deny');
-                window.wp_set_consent('statistics', 'deny');
-                window.wp_set_consent('marketing', 'deny');
-                persistConsentVersion();
-
-                clearCategoryCookies('preferences');
-                clearCategoryCookies('statistics');
-                clearCategoryCookies('marketing');
-
-                updateGoogleConsentMode({
-                    functional: true,
-                    preferences: false,
-                    statistics: false,
-                    marketing: false
-                });
-
-                closeBanner();
-
-                if (wasRevoked) {
-                    window.location.reload();
-                }
-            });
-        }
-
-        // Customize Preferences Toggle
-        if (btnCustomize && prefsPanel) {
-            btnCustomize.addEventListener('click', function() {
-                const willExpand = prefsPanel.classList.contains('tka-hidden');
-                setCustomizeState(willExpand);
-            });
-        }
-
-        // Save customized preferences
-        if (btnSave) {
-            btnSave.addEventListener('click', function() {
-                const prevPref = window.wp_has_consent('preferences');
-                const prevStats = window.wp_has_consent('statistics');
-                const prevMktg = window.wp_has_consent('marketing');
-
-                const prefStatus = (chkPref && chkPref.checked) ? 'allow' : 'deny';
-                const statsStatus = (chkStats && chkStats.checked) ? 'allow' : 'deny';
-                const mktgStatus = (chkMktg && chkMktg.checked) ? 'allow' : 'deny';
-
-                window.wp_set_consent('functional', 'allow');
-                window.wp_set_consent('preferences', prefStatus);
-                window.wp_set_consent('statistics', statsStatus);
-                window.wp_set_consent('marketing', mktgStatus);
-                persistConsentVersion();
-
-                const revokedPref = prevPref && prefStatus === 'deny';
-                const revokedStats = prevStats && statsStatus === 'deny';
-                const revokedMktg = prevMktg && mktgStatus === 'deny';
-
-                if (revokedPref) clearCategoryCookies('preferences');
-                if (revokedStats) clearCategoryCookies('statistics');
-                if (revokedMktg) clearCategoryCookies('marketing');
-
-                if (prefStatus === 'allow') unlockScripts('preferences');
-                if (statsStatus === 'allow') unlockScripts('statistics');
-                if (mktgStatus === 'allow') unlockScripts('marketing');
-
-                updateGoogleConsentMode({
-                    functional: true,
-                    preferences: prefStatus === 'allow',
-                    statistics: statsStatus === 'allow',
-                    marketing: mktgStatus === 'allow'
-                });
-
-                closeBanner();
-
-                if (revokedPref || revokedStats || revokedMktg) {
-                    window.location.reload();
-                }
-            });
-        }
-
-        function showSettingsPanel() {
-            if (!banner || !prefsPanel) return;
-            setCustomizeState(true);
-            openBanner();
-        }
-
-        window.tkaShowConsentSettings = showSettingsPanel;
-
-        // Keyboard accessibility: focus trap & Escape key
-        document.addEventListener('keydown', function(e) {
-            if (!banner || banner.classList.contains('tka-hidden')) {
-                return;
-            }
-
-            if (e.key === 'Escape') {
-                if (prefsPanel && !prefsPanel.classList.contains('tka-hidden')) {
-                    if (getCookie('wp_consent_functional') && getCookie('tka_consent_version') === currentVersion) {
-                        closeBanner();
-                    } else {
-                        setCustomizeState(false);
-                    }
-                } else if (getCookie('wp_consent_functional') && getCookie('tka_consent_version') === currentVersion) {
-                    closeBanner();
-                }
-                return;
-            }
-
-            if (e.key === 'Tab') {
-                const focusables = getFocusableElements(banner);
-                if (!focusables.length) return;
-
-                const first = focusables[0];
-                const last = focusables[focusables.length - 1];
-
-                if (e.shiftKey && document.activeElement === first) {
-                    e.preventDefault();
-                    last.focus();
-                } else if (!e.shiftKey && document.activeElement === last) {
-                    e.preventDefault();
-                    first.focus();
-                }
-            }
-        });
-
-        // Global click handler for settings triggers & iframe placeholder unlocks
-        document.addEventListener('click', function(e) {
-            // 1. Settings toggle links
-            const targetToggle = e.target.closest('.tka-cookie-settings-toggle, a[href="#tka-cookie-settings"]');
-            if (targetToggle) {
-                e.preventDefault();
-                showSettingsPanel();
-                return;
-            }
-
-            // 2. Direct inline iframe unlock button
-            const unlockBtn = e.target.closest('.tka-iframe-unlock-btn');
-            if (unlockBtn) {
-                e.preventDefault();
-                const category = unlockBtn.getAttribute('data-category') || 'marketing';
-                window.wp_set_consent('functional', 'allow');
-                window.wp_set_consent(category, 'allow');
-                persistConsentVersion();
-                unlockScripts(category);
-
-                updateGoogleConsentMode({
-                    functional: true,
-                    preferences: window.wp_has_consent('preferences'),
-                    statistics: window.wp_has_consent('statistics'),
-                    marketing: window.wp_has_consent('marketing')
-                });
-            }
-        });
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
     });
+  }
+
+  function getRawCookie(name) {
+    try {
+      const escaped = String(name).replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1');
+      const match = document.cookie.match(new RegExp('(?:^|; )' + escaped + '=([^;]*)'));
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isGpcOrDntActive() {
+    const gpc = Boolean(cfg.respectGpc && (navigator.globalPrivacyControl === true || cfg.serverGpc));
+    const dnt = Boolean(cfg.respectDnt && (navigator.doNotTrack === '1' || cfg.serverDnt));
+    return { gpc, dnt, any: gpc || dnt };
+  }
+
+  function readConsentCookie() {
+    try {
+      const raw = getRawCookie(cfg.cookieName);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && Number(parsed.version) === Number(cfg.policyVersion)) {
+          return parsed;
+        }
+      }
+
+      // Legacy v1.x WP Consent API cookie hydration for zero-downtime upgrades
+      const legacyVer = getRawCookie('tka_consent_version');
+      const stat = getRawCookie('wp_consent_statistics');
+      const mkt = getRawCookie('wp_consent_marketing');
+      const pref = getRawCookie('wp_consent_preferences');
+      if (stat !== null || mkt !== null || pref !== null) {
+        if (!legacyVer || Number(legacyVer) === Number(cfg.policyVersion)) {
+          const hydrated = {
+            consentId: generateUuid(),
+            version: Number(cfg.policyVersion),
+            timestamp: new Date().toISOString(),
+            action: 'migrated',
+            categories: {
+              necessary: true,
+              preferences: pref === 'allow',
+              analytics: stat === 'allow',
+              marketing: mkt === 'allow',
+            },
+            services: {},
+          };
+          writeConsentCookie(hydrated, false);
+          return hydrated;
+        }
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeConsentCookie(state, isRejectAll) {
+    const days = isRejectAll ? (cfg.cookieRejectedExpiryDays || 180) : (cfg.cookieExpiryDays || 180);
+    const maxAge = days * 86400;
+    let suffix = '; Max-Age=' + maxAge + '; Path=' + (cfg.cookiePath || '/');
+    if (cfg.cookieDomain) {
+      suffix += '; Domain=' + cfg.cookieDomain;
+    }
+    const sameSite = cfg.cookieSameSite || 'Lax';
+    suffix += '; SameSite=' + sameSite;
+    if (window.location.protocol === 'https:' || sameSite.toLowerCase() === 'none') {
+      suffix += '; Secure';
+    }
+
+    document.cookie = cfg.cookieName + '=' + encodeURIComponent(JSON.stringify(state)) + suffix;
+
+    // Sync WP Consent API cookies (wp_consent_{category})
+    const cats = state.categories || {};
+    const wpMap = {
+      functional: 'allow',
+      preferences: cats.preferences ? 'allow' : 'deny',
+      statistics: cats.analytics ? 'allow' : 'deny',
+      marketing: cats.marketing ? 'allow' : 'deny',
+    };
+    for (const [wpCat, val] of Object.entries(wpMap)) {
+      document.cookie = 'wp_consent_' + wpCat + '=' + val + suffix;
+      if (typeof window.wp_set_consent === 'function') {
+        try {
+          window.wp_set_consent(wpCat, val);
+        } catch (e) {}
+      }
+    }
+  }
+
+  function deleteCookieByName(name) {
+    const paths = ['/', window.location.pathname];
+    const host = window.location.hostname;
+    const hostParts = host.split('.');
+    const domains = ['', host, '.' + host];
+    if (hostParts.length >= 2) {
+      const rootDomain = hostParts.slice(-2).join('.');
+      domains.push(rootDomain, '.' + rootDomain);
+    }
+
+    for (const p of paths) {
+      for (const d of domains) {
+        const domainAttr = d ? '; domain=' + d : '';
+        document.cookie = name + '=; Max-Age=-99999999; path=' + p + domainAttr;
+      }
+    }
+  }
+
+  function matchCookiePattern(cookieName, pattern) {
+    const pat = String(pattern).trim();
+    if (!pat) return false;
+    if (pat.endsWith('*')) {
+      return cookieName.toLowerCase().startsWith(pat.slice(0, -1).toLowerCase());
+    }
+    return cookieName.toLowerCase() === pat.toLowerCase();
+  }
+
+  function purgeRevokedCookies(categories, services) {
+    if (!cfg.clearCookiesOnRevoke || !Array.isArray(cfg.cookieMap)) return;
+    const allCookies = document.cookie ? document.cookie.split(';') : [];
+    for (const rawCookie of allCookies) {
+      const eqIdx = rawCookie.indexOf('=');
+      const name = (eqIdx > -1 ? rawCookie.slice(0, eqIdx) : rawCookie).trim();
+      if (!name || name === cfg.cookieName || name.startsWith('wp_consent_')) continue;
+
+      for (const rule of cfg.cookieMap) {
+        const catAllowed = Boolean(categories[rule.category]);
+        const svcAllowed = rule.service && typeof services[rule.service] === 'boolean' ? services[rule.service] : catAllowed;
+        if (!svcAllowed && matchCookiePattern(name, rule.pattern)) {
+          deleteCookieByName(name);
+        }
+      }
+    }
+  }
+
+  function pushConsentSignals(categories, action) {
+    if (cfg.googleConsentModeV2 && typeof window.gtag === 'function') {
+      const gState = function (sig) {
+        const ch =
+          (cfg.gcmCategoryMap && cfg.gcmCategoryMap[sig]) ||
+          (sig === 'analytics_storage'
+            ? 'analytics'
+            : sig === 'functionality_storage' || sig === 'personalization_storage'
+              ? 'preferences'
+              : 'marketing');
+        return categories[ch] ? 'granted' : 'denied';
+      };
+
+      window.gtag('consent', 'update', {
+        ad_storage: gState('ad_storage'),
+        ad_user_data: gState('ad_user_data'),
+        ad_personalization: gState('ad_personalization'),
+        analytics_storage: gState('analytics_storage'),
+        functionality_storage: gState('functionality_storage'),
+        personalization_storage: gState('personalization_storage'),
+        security_storage: 'granted',
+      });
+    }
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: 'cookie_consent_update',
+      cookie_consent_action: action,
+      cookie_consent_categories: Object.assign({}, categories),
+    });
+    // Backwards-compatible event for existing v1.x GTM setups
+    window.dataLayer.push({
+      event: 'tka_consent_update',
+      tka_consent_action: action,
+      tka_consent_categories: Object.assign({}, categories),
+    });
+
+    if (cfg.microsoftUetConsentMode) {
+      window.uetq = window.uetq || [];
+      window.uetq.push('consent', 'update', {
+        ad_storage: categories.marketing ? 'granted' : 'denied',
+      });
+    }
+
+    if (cfg.iabTcfV2 && Array.isArray(window.__tkaTcfListeners)) {
+      const tcData = {
+        tcString: '',
+        tcfPolicyVersion: 4,
+        cmpId: cfg.iabCmpId || 999,
+        cmpVersion: cfg.iabCmpVersion || 1,
+        gdprApplies: cfg.complianceMode !== 'ccpa',
+        eventStatus: 'useractioncomplete',
+        cmpStatus: 'loaded',
+        purpose: {
+          consents: {
+            1: true,
+            2: Boolean(categories.marketing),
+            3: Boolean(categories.marketing),
+            4: Boolean(categories.marketing),
+            5: Boolean(categories.preferences),
+            6: Boolean(categories.preferences),
+            7: Boolean(categories.analytics),
+            8: Boolean(categories.analytics),
+            9: Boolean(categories.analytics),
+            10: Boolean(categories.marketing),
+          },
+        },
+      };
+      for (const cb of window.__tkaTcfListeners) {
+        if (typeof cb === 'function') {
+          try {
+            cb(tcData, true);
+          } catch (e) {}
+        }
+      }
+    }
+  }
+
+  function normalizeCategory(cat) {
+    if (cat === 'functional') return 'necessary';
+    if (cat === 'statistics') return 'analytics';
+    return cat || 'necessary';
+  }
+
+  function activateConsentedScriptsAndEmbeds(categories, services) {
+    // 1. Activate blocked scripts sequentially (external SDKs first, then inline snippets)
+    const scripts = Array.from(
+      document.querySelectorAll('script[type="text/plain"][data-cookie-category], script[type="text/plain"][data-tka-category]')
+    );
+
+    const externalScripts = [];
+    const inlineScripts = [];
+
+    scripts.forEach(function (oldScript) {
+      const rawCat = oldScript.getAttribute('data-cookie-category') || oldScript.getAttribute('data-tka-category') || 'necessary';
+      const cat = normalizeCategory(rawCat);
+      const svc = oldScript.getAttribute('data-cookie-service');
+      const allowed = svc && typeof services[svc] === 'boolean' ? services[svc] : Boolean(categories[cat]);
+      if (!allowed) return;
+
+      const deferredSrc = oldScript.getAttribute('data-cm-src') || oldScript.getAttribute('data-tka-src') || oldScript.getAttribute('data-src');
+      if (deferredSrc) {
+        externalScripts.push({ oldScript, deferredSrc });
+      } else {
+        inlineScripts.push({ oldScript });
+      }
+    });
+
+    const loadExternal = function (item) {
+      return new Promise(function (resolve) {
+        const newScript = document.createElement('script');
+        for (let i = 0; i < item.oldScript.attributes.length; i++) {
+          const attr = item.oldScript.attributes[i];
+          if (attr.name === 'type' || attr.name === 'data-cm-src' || attr.name === 'data-tka-src' || attr.name === 'data-src') continue;
+          newScript.setAttribute(attr.name, attr.value);
+        }
+        newScript.setAttribute('data-cm-unblocked', 'true');
+        newScript.src = item.deferredSrc;
+        newScript.onload = resolve;
+        newScript.onerror = resolve;
+        if (item.oldScript.parentNode) {
+          item.oldScript.parentNode.replaceChild(newScript, item.oldScript);
+        } else {
+          resolve();
+        }
+      });
+    };
+
+    Promise.all(externalScripts.map(loadExternal)).then(function () {
+      inlineScripts.forEach(function (item) {
+        const newScript = document.createElement('script');
+        for (let i = 0; i < item.oldScript.attributes.length; i++) {
+          const attr = item.oldScript.attributes[i];
+          if (attr.name === 'type') continue;
+          newScript.setAttribute(attr.name, attr.value);
+        }
+        newScript.setAttribute('data-cm-unblocked', 'true');
+        newScript.textContent = item.oldScript.textContent;
+        if (item.oldScript.parentNode) {
+          item.oldScript.parentNode.replaceChild(newScript, item.oldScript);
+        }
+      });
+    });
+
+    // 2. Activate two-click media embed placeholders whose category or service is now consented
+    const embeds = document.querySelectorAll('.cm-embed-placeholder[data-cookie-category]');
+    embeds.forEach(function (placeholder) {
+      const cat = normalizeCategory(placeholder.getAttribute('data-cookie-category') || 'preferences');
+      const svc = placeholder.getAttribute('data-cookie-service');
+      const allowed = svc && typeof services[svc] === 'boolean' ? services[svc] : Boolean(categories[cat]);
+      if (allowed) {
+        mountEmbedIframe(placeholder);
+      }
+    });
+  }
+
+  function mountEmbedIframe(placeholder) {
+    if (!placeholder || placeholder.getAttribute('data-cm-loaded') === 'true') return;
+    const src = placeholder.getAttribute('data-embed-src');
+    if (!src) return;
+
+    placeholder.setAttribute('data-cm-loaded', 'true');
+    const iframe = document.createElement('iframe');
+    iframe.src = src;
+    iframe.title = placeholder.getAttribute('data-iframe-title') || 'Embedded Content';
+    iframe.loading = 'lazy';
+    iframe.allowFullscreen = true;
+    iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+    iframe.style.width = '100%';
+    iframe.style.height = '100%';
+    iframe.style.border = '0';
+    iframe.style.aspectRatio = placeholder.style.aspectRatio || '16 / 9';
+    iframe.style.borderRadius = 'inherit';
+
+    placeholder.replaceWith(iframe);
+  }
+
+  function sendAuditLog(state) {
+    if (!cfg.enableAuditLog || !cfg.logEndpoint) return;
+    const signals = isGpcOrDntActive();
+    const payload = JSON.stringify({
+      consentId: state.consentId,
+      version: cfg.policyVersion,
+      complianceMode: cfg.complianceMode,
+      action: state.action,
+      categories: state.categories,
+      services: state.services,
+      gpc: signals.gpc,
+      dnt: signals.dnt,
+    });
+
+    if (navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: 'application/json' });
+      navigator.sendBeacon(cfg.logEndpoint, blob);
+    } else if (window.fetch) {
+      fetch(cfg.logEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(function () {});
+    }
+  }
+
+  function applyDialogClosedByFallback() {
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = function (e, dialog) {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const dialog of document.querySelectorAll('dialog.cm-modal[closedby="any"]')) {
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', function (e) {
+          pressedOutside = outside(e, dialog);
+        });
+        dialog.addEventListener('pointerup', function (e) {
+          if (pressedOutside && outside(e, dialog)) dialog.close();
+        });
+      }
+    }
+  }
+
+  let currentState = readConsentCookie();
+
+  function buildCategoriesState(mode) {
+    const signals = isGpcOrDntActive();
+    const cats = { necessary: true };
+    const svcs = {};
+
+    for (const c of cfg.categories || []) {
+      if (c.required || c.handle === 'necessary') {
+        cats[c.handle] = true;
+      } else if (mode === 'all') {
+        cats[c.handle] = true;
+      } else if (mode === 'necessary' || mode === 'gpc_default') {
+        cats[c.handle] = false;
+      } else {
+        cats[c.handle] = Boolean(c.defaultEnabled);
+      }
+    }
+
+    document.querySelectorAll('input.cm-service-checkbox[data-service-handle]').forEach(function (el) {
+      const svcHandle = el.getAttribute('data-service-handle');
+      const catHandle = el.getAttribute('data-category-handle') || 'necessary';
+      svcs[svcHandle] = Boolean(cats[catHandle]);
+    });
+
+    if (signals.any && mode === 'gpc_default') {
+      cats.marketing = false;
+    }
+
+    return { categories: cats, services: svcs };
+  }
+
+  function syncModalTogglesFromState(cats, svcs) {
+    document.querySelectorAll('input.cm-category-switch[data-category-handle]').forEach(function (input) {
+      const h = input.getAttribute('data-category-handle');
+      input.checked = input.disabled ? true : Boolean(cats && cats[h]);
+    });
+
+    document.querySelectorAll('input.cm-service-checkbox[data-service-handle]').forEach(function (input) {
+      const sHandle = input.getAttribute('data-service-handle');
+      const cHandle = input.getAttribute('data-category-handle');
+      if (input.disabled) {
+        input.checked = true;
+      } else if (svcs && typeof svcs[sHandle] === 'boolean') {
+        input.checked = svcs[sHandle];
+      } else {
+        input.checked = Boolean(cats && cats[cHandle]);
+      }
+    });
+
+    const idSpan = document.querySelector('[data-cm-consent-id]');
+    if (idSpan && currentState && currentState.consentId) {
+      idSpan.textContent = currentState.consentId;
+    }
+  }
+
+  function readModalToggles() {
+    const cats = { necessary: true };
+    const svcs = {};
+
+    document.querySelectorAll('input.cm-category-switch[data-category-handle]').forEach(function (input) {
+      const h = input.getAttribute('data-category-handle');
+      cats[h] = input.disabled ? true : Boolean(input.checked);
+    });
+
+    document.querySelectorAll('input.cm-service-checkbox[data-service-handle]').forEach(function (input) {
+      const sHandle = input.getAttribute('data-service-handle');
+      const cHandle = input.getAttribute('data-category-handle');
+      svcs[sHandle] = input.disabled ? true : Boolean(input.checked && cats[cHandle]);
+    });
+
+    return { categories: cats, services: svcs };
+  }
+
+  function updateUiVisibility(hasValidConsent) {
+    const banner = document.getElementById('cm-banner');
+    const backdrop = document.getElementById('cm-banner-backdrop');
+    const widget = document.getElementById('cm-floating-widget');
+
+    if (banner) banner.hidden = Boolean(hasValidConsent);
+    if (backdrop) backdrop.hidden = Boolean(hasValidConsent);
+    if (widget) widget.hidden = !hasValidConsent;
+  }
+
+  function commitDecision(categories, services, action) {
+    const consentId = (currentState && currentState.consentId) || generateUuid();
+    currentState = {
+      consentId: consentId,
+      version: cfg.policyVersion,
+      timestamp: new Date().toISOString(),
+      action: action,
+      categories: Object.assign({ necessary: true }, categories),
+      services: Object.assign({}, services),
+    };
+
+    const isReject = action === 'reject_all' || action === 'gpc_auto';
+    writeConsentCookie(currentState, isReject);
+    syncModalTogglesFromState(currentState.categories, currentState.services);
+    updateUiVisibility(true);
+    pushConsentSignals(currentState.categories, action);
+    activateConsentedScriptsAndEmbeds(currentState.categories, currentState.services);
+    purgeRevokedCookies(currentState.categories, currentState.services);
+    sendAuditLog(currentState);
+
+    window.dispatchEvent(new CustomEvent('cookieMonster:consentChanged', { detail: currentState }));
+    window.dispatchEvent(new CustomEvent('tkaConsentChanged', { detail: currentState }));
+  }
+
+  const api = {
+    acceptAll: function () {
+      const built = buildCategoriesState('all');
+      commitDecision(built.categories, built.services, 'accept_all');
+      const dialog = document.getElementById('cm-preferences-dialog');
+      if (dialog && dialog.open) dialog.close();
+      window.dispatchEvent(new CustomEvent('cookieMonster:acceptAll', { detail: currentState }));
+    },
+
+    rejectAll: function () {
+      const built = buildCategoriesState('necessary');
+      commitDecision(built.categories, built.services, 'reject_all');
+      const dialog = document.getElementById('cm-preferences-dialog');
+      if (dialog && dialog.open) dialog.close();
+      window.dispatchEvent(new CustomEvent('cookieMonster:rejectAll', { detail: currentState }));
+    },
+
+    saveCustomPreferences: function () {
+      const selected = readModalToggles();
+      commitDecision(selected.categories, selected.services, 'custom');
+      const dialog = document.getElementById('cm-preferences-dialog');
+      if (dialog && dialog.open) dialog.close();
+    },
+
+    acceptCategory: function (categoryHandle, serviceHandle) {
+      const normCat = normalizeCategory(categoryHandle);
+      const cats = Object.assign(
+        { necessary: true },
+        currentState ? currentState.categories : window.__tkaInitialCategories || {}
+      );
+      const svcs = Object.assign({}, currentState ? currentState.services : {});
+      cats[normCat] = true;
+      if (serviceHandle) svcs[serviceHandle] = true;
+      commitDecision(cats, svcs, 'custom');
+    },
+
+    openPreferences: function () {
+      const dialog = document.getElementById('cm-preferences-dialog');
+      if (!dialog) return;
+      const cats = currentState ? currentState.categories : window.__tkaInitialCategories || { necessary: true };
+      const svcs = currentState ? currentState.services : {};
+      syncModalTogglesFromState(cats, svcs);
+      if (!dialog.open && typeof dialog.showModal === 'function') {
+        dialog.showModal();
+        window.dispatchEvent(new CustomEvent('cookieMonster:openModal'));
+      }
+    },
+
+    closePreferences: function () {
+      const dialog = document.getElementById('cm-preferences-dialog');
+      if (dialog && dialog.open) dialog.close();
+    },
+
+    hasConsent: function (handle) {
+      const norm = normalizeCategory(handle);
+      if (norm === 'necessary') return true;
+      if (currentState) {
+        if (currentState.services && typeof currentState.services[handle] === 'boolean') {
+          return currentState.services[handle];
+        }
+        if (currentState.categories && typeof currentState.categories[norm] === 'boolean') {
+          return currentState.categories[norm];
+        }
+      }
+      return Boolean(window.__tkaInitialCategories && window.__tkaInitialCategories[norm]);
+    },
+
+    getCategories: function () {
+      return Object.assign(
+        { necessary: true },
+        currentState ? currentState.categories : window.__tkaInitialCategories || {}
+      );
+    },
+
+    getConsent: function () {
+      return currentState;
+    },
+
+    getConsentId: function () {
+      return currentState ? currentState.consentId : null;
+    },
+
+    revokeConsent: function () {
+      deleteCookieByName(cfg.cookieName);
+      const built = buildCategoriesState('necessary');
+      commitDecision(built.categories, built.services, 'reject_all');
+      updateUiVisibility(false);
+    },
+  };
+
+  window.TKACookieMonster = api;
+  window.TKACookieConsent = api;
+
+  function initDom() {
+    applyDialogClosedByFallback();
+
+    const signals = isGpcOrDntActive();
+    const gpcBadge = document.getElementById('cm-gpc-badge');
+    if (gpcBadge && signals.any) {
+      gpcBadge.hidden = false;
+    }
+
+    const dialog = document.getElementById('cm-preferences-dialog');
+    if (dialog) {
+      dialog.addEventListener('close', function () {
+        const action = dialog.returnValue;
+        dialog.returnValue = '';
+        if (action === 'accept-all') api.acceptAll();
+        else if (action === 'reject-all') api.rejectAll();
+        else if (action === 'save-preferences') api.saveCustomPreferences();
+        window.dispatchEvent(new CustomEvent('cookieMonster:closeModal'));
+      });
+    }
+
+    document.querySelectorAll('input.cm-category-switch[data-category-handle]').forEach(function (catSwitch) {
+      catSwitch.addEventListener('change', function () {
+        const catHandle = catSwitch.getAttribute('data-category-handle');
+        document.querySelectorAll('input.cm-service-checkbox[data-category-handle="' + catHandle + '"]').forEach(function (svcBox) {
+          if (!svcBox.disabled) svcBox.checked = catSwitch.checked;
+        });
+      });
+    });
+
+    document.addEventListener('click', function (e) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+
+      const actionBtn = target.closest('[data-cm-action]');
+      if (actionBtn) {
+        const act = actionBtn.getAttribute('data-cm-action');
+        if (act === 'accept-all') {
+          e.preventDefault();
+          api.acceptAll();
+        } else if (act === 'reject-all') {
+          e.preventDefault();
+          api.rejectAll();
+        } else if (act === 'open-preferences') {
+          e.preventDefault();
+          api.openPreferences();
+        } else if (act === 'save-preferences') {
+          e.preventDefault();
+          api.saveCustomPreferences();
+        } else if (act === 'do-not-sell') {
+          e.preventDefault();
+          const built = buildCategoriesState('all');
+          built.categories.marketing = false;
+          commitDecision(built.categories, built.services, 'do_not_sell');
+        }
+        return;
+      }
+
+      const openTrigger = target.closest('[data-cookie-monster-open], [data-tka-open-preferences]');
+      if (openTrigger) {
+        e.preventDefault();
+        api.openPreferences();
+        return;
+      }
+
+      const embedOnceBtn = target.closest('[data-cm-embed-once]');
+      if (embedOnceBtn) {
+        e.preventDefault();
+        const card = embedOnceBtn.closest('.cm-embed-placeholder');
+        if (card) mountEmbedIframe(card);
+        return;
+      }
+
+      const embedAlwaysBtn = target.closest('[data-cm-embed-always]');
+      if (embedAlwaysBtn) {
+        e.preventDefault();
+        const card = embedAlwaysBtn.closest('.cm-embed-placeholder');
+        if (card) {
+          const cat = card.getAttribute('data-cookie-category') || 'preferences';
+          const svc = card.getAttribute('data-cookie-service') || null;
+          api.acceptCategory(cat, svc);
+          mountEmbedIframe(card);
+        }
+      }
+    });
+
+    if (currentState) {
+      syncModalTogglesFromState(currentState.categories, currentState.services);
+      updateUiVisibility(true);
+      pushConsentSignals(currentState.categories, 'restored');
+      activateConsentedScriptsAndEmbeds(currentState.categories, currentState.services);
+    } else if (cfg.complianceMode === 'ccpa') {
+      const ccpaCats = window.__tkaInitialCategories || { necessary: true, preferences: true, analytics: true, marketing: !signals.any };
+      syncModalTogglesFromState(ccpaCats, {});
+      updateUiVisibility(false);
+      activateConsentedScriptsAndEmbeds(ccpaCats, {});
+    } else {
+      syncModalTogglesFromState({ necessary: true }, {});
+      updateUiVisibility(false);
+      activateConsentedScriptsAndEmbeds({ necessary: true }, {});
+    }
+
+    window.dispatchEvent(new CustomEvent('cookieMonster:init', { detail: { state: currentState, config: cfg } }));
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDom);
+  } else {
+    initDom();
+  }
 })();

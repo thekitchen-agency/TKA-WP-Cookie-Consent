@@ -1,14 +1,37 @@
 <wpml-config>
     <admin-texts>
+        <key name="tka_cookie_consent_v2_options">
+            <key name="siteSettings">
+                <key name="*">
+                    <key name="bannerTitle" />
+                    <key name="bannerDescription" />
+                    <key name="acceptAllLabel" />
+                    <key name="rejectAllLabel" />
+                    <key name="customizeLabel" />
+                    <key name="savePreferencesLabel" />
+                    <key name="doNotSellLabel" />
+                    <key name="privacyPolicyUrl" />
+                    <key name="privacyPolicyLabel" />
+                    <key name="imprintUrl" />
+                    <key name="imprintLabel" />
+                    <key name="floatingWidgetLabel" />
+                    <key name="modalTitle" />
+                    <key name="modalDescription" />
+                    <key name="cookieDetailsLabel" />
+                    <key name="alwaysActiveLabel" />
+                    <key name="embedBlockedTitle" />
+                    <key name="embedBlockedDescription" />
+                    <key name="embedLoadOnceLabel" />
+                    <key name="embedAlwaysAllowLabel" />
+                </key>
+            </key>
+        </key>
         <key name="tka_cookie_consent_options">
             <key name="banner_title" />
             <key name="banner_text" />
             <key name="btn_accept" />
             <key name="btn_reject" />
             <key name="btn_customize" />
-            <key name="scripts_statistics" />
-            <key name="scripts_marketing" />
-            <key name="scripts_preferences" />
         </key>
     </admin-texts>
 </wpml-config>

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-12
+
+### Added
+- **Modular Architecture & Templates**:
+  - Separated frontend rendering into `includes/Frontend/Renderer.php` and customizable templates (`templates/frontend/banner.php`, `templates/frontend/cookie-table.php`, `templates/frontend/embed.php`).
+  - Added `includes/Settings/SettingsManager.php` and `includes/Migration/Migrator.php` for structured settings management and upgrades.
+- **Compliance, Audit Log & Scanner Services**:
+  - Added `includes/Services/AuditLogService.php` for consent audit logging.
+  - Added `includes/Services/ComplianceService.php` for multi-framework compliance handling (GDPR, revDSG, CCPA, GCM v2, WP Consent API).
+  - Extracted script/GTM scanning into `includes/Services/ScannerService.php` and expanded `ServiceRegistry.php`.
+- **Gutenberg Cookie Policy Block**:
+  - Added `includes/Blocks/CookiePolicyBlock.php` and `assets/js/blocks.js` for inserting the Cookie Policy / Declaration via the block editor.
+- **Admin UI & WPML**:
+  - Added `assets/css/admin.css` and updated `wpml-config.xml` for expanded multilingual string configuration.
+
+### Changed
+- Updated `tka-cookie-consent.php` plugin version to `2.0.0` and refactored `Plugin.php`, `AdminSettings.php`, `HtmlBlocker.php`, `PolicyGenerator.php`, `banner.css`, and `banner.js`.
+
+---
+
 ## [1.2.0] - 2026-11-17
 
 ### Added
