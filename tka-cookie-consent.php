@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TKA Cookie Consent
  * Description:       World-wide compliant Cookie Consent, Script Blocker, Audit Log & Cookie Policy plugin (GDPR, revDSG, CCPA, GCM v2, WP Consent API).
- * Version:           2.0.0
+ * Version:           2.0.1
  * Author:            The Kitchen Agency
  * Author URI:        https://thekitchen.agency
  * License:           MIT
@@ -15,7 +15,7 @@ if (!defined('WPINC')) {
     die;
 }
 
-define('TKA_COOKIE_CONSENT_VERSION', '2.0.0');
+define('TKA_COOKIE_CONSENT_VERSION', '2.0.1');
 define('TKA_COOKIE_CONSENT_PATH', plugin_dir_path(__FILE__));
 define('TKA_COOKIE_CONSENT_URL', plugin_dir_url(__FILE__));
 
